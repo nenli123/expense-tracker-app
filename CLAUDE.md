@@ -70,6 +70,7 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 - The code lives in a public GitHub repository, and the site is published with GitHub Pages.
 - The public repository has a fresh history. An older private repository is kept as a backup and is never made public.
 - Because the repository is public, nothing private goes in the code: no passcode, no personal data.
+- Cache-busting: every HTML page links its CSS and JS files with a version number, like style.css?v=2. All files share one number. Whenever any .css or .js file changes, bump the number by 1 on every link in every HTML page, so my iPhone loads the new files right away.
 
 ## Roadmap (build in this order, one milestone at a time)
 1. Backend: Apps Script that adds an expense and reads this month's expenses. Test it from the browser. Also: recurring bills (rent, subscriptions) added automatically from the Recurring tab.
