@@ -1,0 +1,88 @@
+# Expense tracker
+
+## About me and how to work with me
+- I'm a beginner. I'm building this app to learn and to have something I use every day.
+- After each change, explain in plain English what you did, why, and which files changed.
+- Keep the tech simple: plain HTML, CSS and JavaScript. No frameworks or build tools unless I ask.
+- Work in small steps. After each step, tell me exactly how to test it, then stop so I can try it before you move on.
+- When a step happens outside VS Code (Google Sheets, Apps Script, GitHub, hosting), walk me through it click by click.
+- Before running a terminal command, tell me in one sentence what it does.
+- If I ask "why", explain the idea behind it, not just the fix.
+
+## What the app does
+- A web app I add to my iPhone home screen so it opens like a normal app.
+- Dashboard: total spent this month and spending for each category against its budget, with a simple visual. A button to log an expense.
+- The dashboard shows an Upcoming amount for each category. Upcoming is the recurring bills from the Recurring tab that are due later in the month and haven't been logged yet (the due date is after Last added and not after Last date). Remaining = Budget - Spent - Upcoming, and % used counts Spent + Upcoming. The Dashboard tab in the Sheet already works this way, and the app's dashboard in milestone 4 should match it.
+- Tapping a category shows its entries for the month, newest first.
+- The log-expense page: pick a category, type an amount. The date defaults to today, and the description is optional. It should be fast to use with one hand.
+
+## Data: the Google Sheet
+
+The Sheet is the database. The backend is a Google Apps Script attached to the Sheet (Extensions > Apps Script), deployed as a web app. The front end talks to that web app.
+
+The app only writes to the Expenses and Income tabs. The one exception: the recurring-bills script also writes column G (Last added) on the Recurring tab.
+
+Expenses tab:
+- One row per expense. Row 1 is the header.
+- Columns: A Date | B Category | C Description | D Amount | E To pay | F Tag | G ID
+- Write Date as a real date (a JavaScript Date object), not text. The summary tabs only count real dates.
+- Write Amount as a number. A refund is a negative amount.
+- Category must exactly match a name in the Budgets tab.
+- To pay is a checkbox: TRUE means I still owe someone for this expense. Default to FALSE.
+- Tag is optional free text, used for trips or projects.
+- The month an expense's date falls in is the month it counts toward.
+
+Income tab:
+- One row per payment I receive. Row 1 is the header.
+- Columns: A Date | B Source | C Description | D Amount | E ID
+- Amount is take-home pay after taxes (what lands in my bank account), including bonuses.
+- Same rules for dates and amounts as the Expenses tab.
+
+IDs (Expenses column G, Income column E):
+- Every row needs a unique ID. The app uses IDs, never row numbers, to find a row to edit or delete, because row numbers change when I sort or delete rows.
+- The Apps Script creates an ID whenever it adds a row (Utilities.getUuid() is fine).
+- I also add and edit rows by hand in the browser, and those rows start with a blank ID. The script must fill in missing IDs: with an onEdit trigger when I edit a row, and again whenever it reads the tab.
+
+Recurring tab (bills that repeat, like rent and subscriptions):
+- Row 1 is the header. Bills start in row 2.
+- Columns: A Description | B Category | C Amount | D Repeats (Monthly or Yearly) | E First date | F Last date (blank = no end) | G Last added | H Next date
+- The script writes only column G. H is a formula for me to look at, so the script never writes it.
+- A bill's due dates are the First date plus 0, 1, 2... months (or years). They keep the First date's day of the month, and use the last day in shorter months (Jan 31, Feb 28, Mar 31), the same as EDATE in Sheets.
+- Once a day, early in the morning, a time-driven trigger runs addRecurringExpenses. It adds every due date that's after Last added (starting from the First date if Last added is blank), up to today, and not after the Last date. Each one becomes an Expenses row: Date = the due date, the bill's Category, Description and Amount, To pay unticked, Tag "Recurring", and a new ID. Then it sets Last added to that date.
+- Safety: it never adds anything dated before the 1st of last month. It logs those dates instead. It uses LockService so two runs can't add the same payment twice.
+
+Budgets tab (read-only for the app):
+- Starting in row 2: A Category | B Group (Food, Needs, Wants, Rent, Travel) | C Budget | D Per (Month or Year)
+- Per = Month means the budget resets every month. Per = Year (currently only Travel) means it covers the whole calendar year, so the app should compare it against spending since January 1.
+- Categories are the rows from row 2 down to the first blank row.
+- Read categories and budgets from here. Don't hardcode them in the app.
+
+Travel Budget tab (read-only for the app):
+- Travel's budget changes by year. Rows 6 to 15: A Year | B Fixed budget | C Income logged | D Travel budget.
+- To get the travel budget for a year, look up that year in column A and read column D. Budgets!C9 holds only the current year's.
+- Column D is a formula in the Sheet. The app only reads it and never works out the travel budget itself.
+
+Dashboard, By Month and By Year tabs are formulas for me to view in the browser. The app doesn't touch them.
+
+Changing the Sheet's layout: if a change to the app needs a new column or tab, ask me first and tell me exactly what to add. Formulas on the summary tabs depend on the current column positions.
+
+## Hosting
+- The code lives in a public GitHub repository, and the site is published with GitHub Pages.
+- The public repository has a fresh history. An older private repository is kept as a backup and is never made public.
+- Because the repository is public, nothing private goes in the code: no passcode, no personal data.
+
+## Roadmap (build in this order, one milestone at a time)
+1. Backend: Apps Script that adds an expense and reads this month's expenses. Test it from the browser. Also: recurring bills (rent, subscriptions) added automatically from the Recurring tab.
+2. Log-expense page, running on my laptop. (The passcode check was added to the backend at the start of this milestone.)
+3. Put it online: GitHub repository, GitHub Pages, add to my iPhone home screen.
+4. Dashboard page.
+5. Category page.
+6. Extras: edit and delete entries, log income from the app, app icon, nicer design.
+7. Later: when I pay with Apple Pay, an iPhone Shortcuts automation sends the merchant and amount to the app, which asks me for the category and description.
+
+## Privacy
+- This is my personal financial data. If the site is hosted somewhere public, the page must ask for a passcode that the Apps Script checks, so nobody with the link can read or add expenses.
+- Never put the passcode in code that gets published.
+- The passcode is stored in the Apps Script's Project Settings > Script Properties, under the name PASSCODE. The web app is deployed with access "Anyone", so the passcode is the only lock.
+- Every request goes to doPost with the passcode in the JSON body (never in the URL). A wrong passcode gets { ok: false, badPasscode: true } and no data. doGet shares nothing.
+- Ask me before publishing or deploying anything online.

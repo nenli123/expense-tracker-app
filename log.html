@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Log expense</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Log expense</h1>
+
+    <!-- Shown the first time, or after a wrong passcode. -->
+    <form id="passcode-form" hidden>
+      <label for="passcode">Passcode</label>
+      <input id="passcode" type="password" autocomplete="current-password" required>
+      <p id="passcode-message" class="message" role="status"></p>
+      <button type="submit" class="primary">Unlock</button>
+    </form>
+
+    <!-- The expense form. Shown once the passcode works. -->
+    <form id="expense-form" hidden novalidate>
+      <fieldset>
+        <legend>Category</legend>
+        <div id="categories" class="category-grid"></div>
+      </fieldset>
+
+      <label for="amount">Amount</label>
+      <div class="amount-row">
+        <span aria-hidden="true">$</span>
+        <input id="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      </div>
+      <label class="check"><input type="checkbox" id="refund"> Refund (money back)</label>
+
+      <label for="date">Date</label>
+      <input id="date" type="date">
+
+      <label for="description">Description <span class="optional">(optional)</span></label>
+      <input id="description" type="text" autocomplete="off">
+
+      <details id="more">
+        <summary>More</summary>
+        <label for="tag">Tag <span class="optional">(trip or project)</span></label>
+        <input id="tag" type="text" autocomplete="off">
+        <label class="check"><input type="checkbox" id="to-pay"> I still owe someone for this</label>
+      </details>
+
+      <!-- Stays at the bottom of the screen, where your thumb is. -->
+      <div class="save-bar">
+        <p id="message" class="message" role="status"></p>
+        <button type="submit" id="save" class="primary">Save</button>
+      </div>
+    </form>
+
+    <p id="loading" class="message" role="status"></p>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="log.js"></script>
+</body>
+</html>
