@@ -194,6 +194,18 @@ el('expense-form').addEventListener('submit', saveExpense);
 
 el('date').value = todayText();
 
+// A home-screen app can stay open in the background for days. When you come
+// back to it, move the date to today, unless you changed it yourself.
+let lastToday = todayText();
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState !== 'visible') return;
+  const today = todayText();
+  if (today !== lastToday && el('date').value === lastToday) {
+    el('date').value = today;
+  }
+  lastToday = today;
+});
+
 if (getPasscode()) {
   loadCategories();
 } else {

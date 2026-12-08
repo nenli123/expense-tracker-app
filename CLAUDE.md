@@ -80,6 +80,11 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 6. Extras: edit and delete entries, log income from the app, app icon, nicer design.
 7. Later: when I pay with Apple Pay, an iPhone Shortcuts automation sends the merchant and amount to the app, which asks me for the category and description.
 
+## Design ideas (for the design pass later, not to fix now)
+- On iPhone, the Date box sticks out past the right edge, so the form looks lopsided.
+- On iPhone, 8 categories in 3 columns leave an empty spot in the last row. Try 2 columns on phones so every row is full.
+- Long category names that wrap onto two lines make their whole row taller than the others.
+
 ## Privacy
 - This is my personal financial data. If the site is hosted somewhere public, the page must ask for a passcode that the Apps Script checks, so nobody with the link can read or add expenses.
 - Never put the passcode in code that gets published.
