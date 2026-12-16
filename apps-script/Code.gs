@@ -26,6 +26,16 @@ const REC_COL = { description: 1, category: 2, amount: 3, repeats: 4, firstDate:
 const REC_NUM_COLS = 7;
 const RECURRING_TAG = 'Recurring';
 
+// Travel Budget tab: rows 6 to 15 are A Year | B Fixed budget | C Income logged
+// | D Travel budget. The script only reads A and D. D is a formula in the Sheet.
+const TRAVEL_BUDGET_TAB = 'Travel Budget';
+const TRAVEL_FIRST_ROW = 6;
+const TRAVEL_LAST_ROW = 15;
+const TRAVEL_YEAR_COL = 1;   // A
+const TRAVEL_BUDGET_COL = 4; // D
+// Categories whose Group (Budgets column B) is this count as travel.
+const TRAVEL_GROUP = 'Travel';
+
 
 // ----- Web app entry point -----
 
@@ -40,9 +50,11 @@ function doGet() {
 /**
  * Runs when the app sends a request to the web app URL.
  * The body is JSON text, and every request must include the passcode:
- *   { "passcode": "...", "action": "month" }
- *   { "passcode": "...", "action": "add", "category": "Groceries", "amount": 12.34,
+ *   { "passcode": "...", "action": "month", "month": "2026-12" }
+ *     ("month" is optional: without it you get this month)
+ *   { "passcode": "...", "action": "add", "id": "...", "category": "Groceries", "amount": 12.34,
  *     "date": "2026-11-24", "description": "Milk", "tag": "", "toPay": false }
+ *     ("id" is optional: the app makes one so a retry never adds a row twice)
  * The passcode goes in the body, not the URL, so it doesn't end up in logs.
  */
 function doPost(e) {
@@ -53,7 +65,7 @@ function doPost(e) {
       return jsonResponse({ ok: false, badPasscode: true, error: 'Wrong passcode.' });
     }
     if (data.action === 'month') {
-      return jsonResponse(readMonth());
+      return jsonResponse(readMonth(data.month));
     }
     if (data.action === 'add') {
       return jsonResponse({ ok: true, expense: addExpense(data) });
@@ -102,6 +114,24 @@ function addExpense(data) {
  */
 function addExpenseLocked(data) {
   const tz = Session.getScriptTimeZone();
+  const sheet = getTab(EXPENSES_TAB);
+
+  // ID: the app makes one for each expense before sending it. If the app sends
+  // the same expense again (a retry after the reply got lost), the ID is already
+  // in the Sheet, so nothing is added and the row that's there is sent back.
+  // This check happens while holding the lock, so two retries can't both add.
+  let id = Utilities.getUuid();
+  if (data.id != null && data.id !== '') {
+    id = String(data.id);
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) {
+      throw new Error('ID must be 8 to 64 letters, digits or dashes.');
+    }
+    const existing = findExpenseById(sheet, id, tz);
+    if (existing) {
+      existing.alreadyAdded = true;
+      return existing;
+    }
+  }
 
   // Category must exactly match a name in the Budgets tab.
   const category = String(data.category || '').trim();
@@ -122,7 +152,7 @@ function addExpenseLocked(data) {
   const date = parseDate(dateText);
 
   const expense = {
-    id: Utilities.getUuid(),
+    id: id,
     date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'),
     category: category,
     description: String(data.description || '').trim(),
@@ -131,7 +161,6 @@ function addExpenseLocked(data) {
     tag: String(data.tag || '').trim()
   };
 
-  const sheet = getTab(EXPENSES_TAB);
   const row = nextEmptyRow(sheet);
   sheet.getRange(row, EXP_COL.toPay).insertCheckboxes(); // make sure To pay is a checkbox
   sheet.getRange(row, 1, 1, EXP_NUM_COLS).setValues([[
@@ -145,6 +174,20 @@ function addExpenseLocked(data) {
   ]]);
 
   return expense;
+}
+
+/**
+ * Looks for an expense with this ID in column G. Returns it, or null if
+ * there isn't one.
+ */
+function findExpenseById(sheet, id, tz) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+  const cell = sheet.getRange(2, EXP_COL.id, lastRow - 1, 1)
+    .createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
+  if (!cell) return null;
+  const row = sheet.getRange(cell.getRow(), 1, 1, EXP_NUM_COLS).getValues()[0];
+  return rowToExpense(row, tz);
 }
 
 /**
@@ -183,35 +226,47 @@ function nextEmptyRow(sheet) {
 // ----- Reading -----
 
 /**
- * Returns the categories, plus this month's expenses sorted newest first.
+ * Everything the app needs for one month ('2026-12'; blank = this month):
+ * - categories: the Budgets tab
+ * - expenses: that month's expenses, newest first
+ * - upcoming: recurring bills due that month that haven't been added yet,
+ *   soonest first (due date after Last added and not after Last date)
+ * - travel: that year's travel budget (Travel Budget tab, or null if the year
+ *   isn't there) and every travel expense dated in that year, whatever the
+ *   month, including future-dated ones
+ * The app does the adding up (spent, left, % used) itself.
  */
-function readMonth() {
+function readMonth(month) {
+  const tz = Session.getScriptTimeZone();
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  if (month == null || month === '') month = today.slice(0, 7);
+  month = String(month);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    throw new Error('Month must look like 2026-12, got "' + month + '".');
+  }
+  const year = month.slice(0, 4);
+
+  const categories = getCategories();
+  const travelNames = categories
+    .filter(function (c) { return String(c.group).trim() === TRAVEL_GROUP; })
+    .map(function (c) { return c.name; });
+
   const sheet = getTab(EXPENSES_TAB);
   fillMissingIds(sheet, EXP_COL.id);
 
-  const tz = Session.getScriptTimeZone();
-  const now = new Date();
-  const thisMonth = Utilities.formatDate(now, tz, 'yyyy-MM');
-
   const expenses = [];
+  let travelSpent = 0;
   const lastRow = sheet.getLastRow();
   if (lastRow >= 2) {
     const rows = sheet.getRange(2, 1, lastRow - 1, EXP_NUM_COLS).getValues();
     rows.forEach(function (row) {
-      const date = row[EXP_COL.date - 1];
       // Only real dates count (same rule as the summary tabs).
-      if (!(date instanceof Date)) return;
-      if (Utilities.formatDate(date, tz, 'yyyy-MM') !== thisMonth) return;
-
-      expenses.push({
-        id: row[EXP_COL.id - 1],
-        date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'),
-        category: row[EXP_COL.category - 1],
-        description: row[EXP_COL.description - 1],
-        amount: Number(row[EXP_COL.amount - 1]) || 0,
-        toPay: row[EXP_COL.toPay - 1] === true,
-        tag: row[EXP_COL.tag - 1]
-      });
+      if (!(row[EXP_COL.date - 1] instanceof Date)) return;
+      const expense = rowToExpense(row, tz);
+      if (expense.date.slice(0, 4) === year && travelNames.indexOf(expense.category) !== -1) {
+        travelSpent += expense.amount;
+      }
+      if (expense.date.slice(0, 7) === month) expenses.push(expense);
     });
   }
 
@@ -220,10 +275,92 @@ function readMonth() {
 
   return {
     ok: true,
-    month: thisMonth,
-    categories: getCategories(),
-    expenses: expenses
+    month: month,
+    today: today,
+    categories: categories,
+    expenses: expenses,
+    upcoming: getUpcomingBills(month, tz),
+    travel: {
+      year: Number(year),
+      budget: getTravelBudget(Number(year)),
+      spent: roundCents(travelSpent)
+    }
   };
+}
+
+/**
+ * One Expenses row (an array of cells) as an object the app understands.
+ */
+function rowToExpense(row, tz) {
+  const date = row[EXP_COL.date - 1];
+  return {
+    id: String(row[EXP_COL.id - 1]),
+    date: date instanceof Date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : String(date),
+    category: String(row[EXP_COL.category - 1]),
+    description: String(row[EXP_COL.description - 1]),
+    amount: Number(row[EXP_COL.amount - 1]) || 0,
+    toPay: row[EXP_COL.toPay - 1] === true,
+    tag: String(row[EXP_COL.tag - 1])
+  };
+}
+
+/**
+ * The recurring bills due in a month ('2026-12') that haven't been added yet,
+ * soonest first. Uses the same date rules as the 5am job (readBill and
+ * billDueDates), so the app and the job always agree.
+ */
+function getUpcomingBills(month, tz) {
+  const sheet = getTab(RECURRING_TAB);
+  const lastRow = sheet.getLastRow();
+  const upcoming = [];
+  if (lastRow < 2) return upcoming;
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, REC_NUM_COLS).getValues();
+  rows.forEach(function (row, i) {
+    if (row.every(function (cell) { return cell === ''; })) return; // blank row
+    try {
+      const bill = readBill(row, tz);
+      upcomingInMonth(bill.first, bill.last, bill.lastAdded, bill.stepMonths, month).forEach(function (due) {
+        upcoming.push({
+          date: due,
+          category: bill.category,
+          description: bill.description,
+          amount: roundCents(bill.amount || 0)
+        });
+      });
+    } catch (err) {
+      // A broken row is logged and left out, the same as in the 5am job.
+      Logger.log('Recurring row ' + (i + 2) + ' left out of Upcoming: ' + err.message);
+    }
+  });
+
+  upcoming.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return upcoming;
+}
+
+/**
+ * The travel budget for a year: looks up the year in column A of the Travel
+ * Budget tab (rows 6 to 15) and reads column D. null if the year isn't there
+ * or D is blank.
+ */
+function getTravelBudget(year) {
+  const sheet = getTab(TRAVEL_BUDGET_TAB);
+  const numRows = TRAVEL_LAST_ROW - TRAVEL_FIRST_ROW + 1;
+  const rows = sheet.getRange(TRAVEL_FIRST_ROW, 1, numRows, TRAVEL_BUDGET_COL).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const cell = rows[i][TRAVEL_YEAR_COL - 1];
+    const rowYear = cell instanceof Date ? cell.getFullYear() : Number(cell);
+    if (rowYear === year) {
+      const budget = rows[i][TRAVEL_BUDGET_COL - 1];
+      return budget === '' || !isFinite(Number(budget)) ? null : Number(budget);
+    }
+  }
+  return null;
+}
+
+/** Rounds to whole cents, so 0.1 + 0.2 shows as 0.3 and not 0.30000000000000004. */
+function roundCents(amount) {
+  return Math.round(amount * 100) / 100;
 }
 
 /**
@@ -351,17 +488,8 @@ function addRecurringExpenses() {
  * Returns the expenses it added.
  */
 function addDueDatesForBill(sheet, rowNumber, row, today, earliestAllowed, tz) {
-  const repeats = String(row[REC_COL.repeats - 1]).trim().toLowerCase();
-  let stepMonths;
-  if (repeats === 'monthly') stepMonths = 1;
-  else if (repeats === 'yearly') stepMonths = 12;
-  else throw new Error('Repeats must be Monthly or Yearly, got "' + row[REC_COL.repeats - 1] + '".');
-
-  const first = cellToYmd(row[REC_COL.firstDate - 1], tz, 'First date', false);
-  const last = cellToYmd(row[REC_COL.lastDate - 1], tz, 'Last date', true);
-  const lastAdded = cellToYmd(row[REC_COL.lastAdded - 1], tz, 'Last added', true);
-
-  const plan = recurringPlan(first, last, lastAdded, stepMonths, today, earliestAllowed);
+  const bill = readBill(row, tz);
+  const plan = recurringPlan(bill.first, bill.last, bill.lastAdded, bill.stepMonths, today, earliestAllowed);
   plan.skipped.forEach(function (d) {
     Logger.log('Recurring row ' + rowNumber + ': NOT adding ' + d +
       ' because it is before ' + earliestAllowed + '. Check the First date and Last added.');
@@ -371,9 +499,9 @@ function addDueDatesForBill(sheet, rowNumber, row, today, earliestAllowed, tz) {
   plan.toAdd.forEach(function (due) {
     added.push(addExpenseLocked({
       date: due,
-      category: row[REC_COL.category - 1],
-      description: row[REC_COL.description - 1],
-      amount: row[REC_COL.amount - 1],
+      category: bill.category,
+      description: bill.description,
+      amount: bill.amount,
       toPay: false,
       tag: RECURRING_TAG
     }));
@@ -386,26 +514,76 @@ function addDueDatesForBill(sheet, rowNumber, row, today, earliestAllowed, tz) {
 }
 
 /**
- * Works out which due dates to add and which to skip. It only does date math and
- * doesn't touch the Sheet, so testRecurringDates can check it with made-up dates.
- * All dates are 'yyyy-MM-dd' text, which sorts and compares correctly as text.
- * last and lastAdded may be null (blank in the Sheet).
+ * Reads one Recurring row (an array of cells). Throws a plain error if the
+ * Repeats or a date is wrong. Used by the 5am job and by Upcoming.
+ */
+function readBill(row, tz) {
+  const repeats = String(row[REC_COL.repeats - 1]).trim().toLowerCase();
+  let stepMonths;
+  if (repeats === 'monthly') stepMonths = 1;
+  else if (repeats === 'yearly') stepMonths = 12;
+  else throw new Error('Repeats must be Monthly or Yearly, got "' + row[REC_COL.repeats - 1] + '".');
+
+  return {
+    description: String(row[REC_COL.description - 1]).trim(),
+    category: String(row[REC_COL.category - 1]).trim(),
+    amount: Number(row[REC_COL.amount - 1]),
+    stepMonths: stepMonths,
+    first: cellToYmd(row[REC_COL.firstDate - 1], tz, 'First date', false),
+    last: cellToYmd(row[REC_COL.lastDate - 1], tz, 'Last date', true),
+    lastAdded: cellToYmd(row[REC_COL.lastAdded - 1], tz, 'Last added', true)
+  };
+}
+
+/**
+ * The heart of the recurring rules: every due date of one bill that is
+ * after lastAdded, not after last (the bill's Last date), and not after upTo,
+ * oldest first. The 5am job and Upcoming both use this, so they always agree.
+ * It only does date math and doesn't touch the Sheet, so testRecurringDates can
+ * check it with made-up dates. All dates are 'yyyy-MM-dd' text, which sorts and
+ * compares correctly as text. last and lastAdded may be null (blank in the Sheet).
+ */
+function billDueDates(first, last, lastAdded, stepMonths, upTo) {
+  const dates = [];
+  for (let n = 0; ; n++) {
+    const due = addMonths(first, n * stepMonths);
+    if (due > upTo) break;                       // past the end we asked about
+    if (last && due > last) break;               // the bill has ended
+    if (lastAdded && due <= lastAdded) continue; // already added
+    dates.push(due);
+  }
+  return dates;
+}
+
+/**
+ * For the 5am job: which due dates to add (up to today) and which to skip
+ * because they're too old (before earliestAllowed: logged, never added).
  */
 function recurringPlan(first, last, lastAdded, stepMonths, today, earliestAllowed) {
   const toAdd = [];
   const skipped = [];
-  for (let n = 0; ; n++) {
-    const due = addMonths(first, n * stepMonths);
-    if (due > today) break;               // not due yet
-    if (last && due > last) break;        // the bill has ended
-    if (lastAdded && due <= lastAdded) continue; // already added
-    if (due < earliestAllowed) {          // too old: log it, don't add it
-      skipped.push(due);
-      continue;
-    }
-    toAdd.push(due);
-  }
+  billDueDates(first, last, lastAdded, stepMonths, today).forEach(function (due) {
+    if (due < earliestAllowed) skipped.push(due);
+    else toAdd.push(due);
+  });
   return { toAdd: toAdd, skipped: skipped };
+}
+
+/**
+ * For Upcoming: the due dates in one month ('2026-12') that haven't been
+ * added yet.
+ */
+function upcomingInMonth(first, last, lastAdded, stepMonths, month) {
+  const start = month + '-01';
+  return billDueDates(first, last, lastAdded, stepMonths, lastDayOfMonth(month))
+    .filter(function (due) { return due >= start; });
+}
+
+/** '2027-02' -> '2027-02-28' */
+function lastDayOfMonth(month) {
+  const parts = month.split('-').map(Number);
+  const days = new Date(parts[0], parts[1], 0).getDate(); // day 0 = last day of the month before
+  return month + '-' + pad2(days);
 }
 
 /**
@@ -481,6 +659,43 @@ function testReadMonth() {
   Logger.log(JSON.stringify(result, null, 2));
 }
 
+// Adds up this month the way the app's Dashboard will, so you can compare each
+// line with the Dashboard tab in the Sheet. Doesn't change anything.
+function testMonthSummary() {
+  const data = readMonth();
+  Logger.log('Month ' + data.month + ' (today ' + data.today + ')');
+  data.categories.forEach(function (c) {
+    if (String(c.per).trim().toLowerCase() === 'year') return; // Travel: see below
+    const spent = roundCents(data.expenses
+      .filter(function (e) { return e.category === c.name; })
+      .reduce(function (sum, e) { return sum + e.amount; }, 0));
+    const upcoming = roundCents(data.upcoming
+      .filter(function (u) { return u.category === c.name; })
+      .reduce(function (sum, u) { return sum + u.amount; }, 0));
+    const remaining = roundCents(c.budget - spent - upcoming);
+    const used = c.budget ? Math.round((spent + upcoming) / c.budget * 100) + '%' : '-';
+    Logger.log(c.name + ' (' + c.group + '): budget ' + c.budget + ', spent ' + spent +
+      ', upcoming ' + upcoming + ', remaining ' + remaining + ', used ' + used);
+  });
+  Logger.log('Upcoming bills: ' + JSON.stringify(data.upcoming));
+  Logger.log('Travel ' + data.travel.year + ': spent ' + data.travel.spent + ' of budget ' + data.travel.budget +
+    ' (all travel dated in ' + data.travel.year + ')');
+}
+
+// Sends the same expense twice with the same ID, like the app retrying after a
+// lost reply. Only ONE row should be added. Delete that row by hand afterwards.
+function testAddSameIdTwice() {
+  const id = 'test-' + Utilities.getUuid();
+  const expense = { id: id, category: 'Groceries', amount: 1.23, description: 'Test same ID twice (delete me)' };
+  const first = addExpense(expense);
+  const second = addExpense(expense);
+  const rows = getTab(EXPENSES_TAB).getRange('G:G').createTextFinder(id).matchEntireCell(true).findAll().length;
+  Logger.log('First send: ' + JSON.stringify(first));
+  Logger.log('Second send: ' + JSON.stringify(second));
+  Logger.log((rows === 1 && second.alreadyAdded === true ? 'PASS' : 'FAIL') +
+    ': rows with this ID = ' + rows + ' (should be 1), second send alreadyAdded = ' + second.alreadyAdded + ' (should be true)');
+}
+
 // Adds one real row to the Expenses tab. Delete it by hand afterwards.
 function testAddExpense() {
   const expense = addExpense({
@@ -508,6 +723,11 @@ function testDoPost() {
   Logger.log(send({ passcode: passcode, action: 'oops' }));
   Logger.log('4. Read this month (should be ok: true, with categories and expenses):');
   Logger.log(send({ passcode: passcode, action: 'month' }).slice(0, 300) + '...');
+  Logger.log('4b. Read last month (should be ok: true, "month" one month back):');
+  Logger.log(send({ passcode: passcode, action: 'month',
+    month: startOfLastMonth(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')).slice(0, 7) }).slice(0, 120) + '...');
+  Logger.log('4c. Bad month (should be ok: false, Month must look like 2026-12):');
+  Logger.log(send({ passcode: passcode, action: 'month', month: 'December' }));
   Logger.log('5. Add an expense (should be ok: true):');
   Logger.log(send({ passcode: passcode, action: 'add', category: 'Eating out', amount: 5.5,
     description: 'Test via doPost (delete me)' }));
@@ -564,6 +784,21 @@ function testRecurringDates() {
   // Yearly bill.
   check('Yearly', recurringPlan('2025-11-20', null, '2025-11-20', 12, '2026-12-04', '2026-11-01'),
     { toAdd: ['2026-11-20'], skipped: [] });
+
+  // Upcoming: due dates in a month that haven't been added yet.
+  // Same made-up monthly bill: First Jan 15 2027, Last Jul 15 2027.
+  function upcoming(lastAdded, month) {
+    return upcomingInMonth('2027-01-15', '2027-07-15', lastAdded, 1, month);
+  }
+  check('Upcoming in Mar 2027, not added yet', upcoming('2027-02-15', '2027-03'), ['2027-03-15']);
+  check('Upcoming in Mar 2027, already added', upcoming('2027-03-15', '2027-03'), []);
+  check('Upcoming in May 2027, months ahead', upcoming('2027-02-15', '2027-05'), ['2027-05-15']);
+  check('Upcoming in Aug 2027, after Last date', upcoming('2027-07-15', '2027-08'), []);
+  check('Upcoming in Dec 2026, before First date', upcoming(null, '2026-12'), []);
+  check('Upcoming, Jan 31 bill in February', upcomingInMonth('2027-01-31', null, '2027-01-31', 1, '2027-02'), ['2027-02-28']);
+  check('Upcoming, yearly bill in its month', upcomingInMonth('2025-11-20', null, '2025-11-20', 12, '2026-11'), ['2026-11-20']);
+  check('Upcoming, yearly bill in another month', upcomingInMonth('2025-11-20', null, '2025-11-20', 12, '2026-10'), []);
+  check('Last day of Feb 2028 (leap year)', lastDayOfMonth('2028-02'), '2028-02-29');
 }
 
 // Runs the real recurring job once, the same as the daily trigger does.
