@@ -14,7 +14,7 @@
 - Dashboard: total spent this month and spending for each category against its budget, with a simple visual. A button to log an expense.
 - The dashboard shows an Upcoming amount for each category. Upcoming is the recurring bills from the Recurring tab that are due later in the month and haven't been logged yet (the due date is after Last added and not after Last date). Remaining = Budget - Spent - Upcoming, and % used counts Spent + Upcoming. The Dashboard tab in the Sheet already works this way, and the app's dashboard in milestone 4 should match it.
 - Tapping a category shows its entries for the month, newest first.
-- The log-expense page: pick a category, type an amount. The date defaults to today, and the description is optional. It should be fast to use with one hand.
+- The log-expense page: pick a category, type an amount. The date defaults to today, and the description is optional. It should be fast to use with one hand. After Save, it goes back to the page Log expense was opened from (Dashboard, Category page or Expense list).
 
 ## Data: the Google Sheet
 
@@ -53,7 +53,7 @@ Recurring tab (bills that repeat, like rent and subscriptions):
 
 Budgets tab (read-only for the app):
 - Starting in row 2: A Category | B Group (Food, Needs, Wants, Rent, Travel) | C Budget | D Per (Month or Year)
-- Per = Month means the budget resets every month. Per = Year (currently only Travel) means it covers the whole calendar year, so the app should compare it against spending since January 1.
+- Per = Month means the budget resets every month. Per = Year (currently only Travel) means it covers the whole calendar year, so the app compares it against all Travel expenses dated in that year, whatever the month, including future-dated ones (trips are logged by travel date, e.g. a July flight booked in November). Any month in 2027 shows all of 2027's travel against the 2027 budget.
 - Categories are the rows from row 2 down to the first blank row.
 - Read categories and budgets from here. Don't hardcode them in the app.
 
@@ -81,10 +81,8 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 6. Extras: edit and delete entries, log income from the app, app icon, nicer design.
 7. Later: when I pay with Apple Pay, an iPhone Shortcuts automation sends the merchant and amount to the app, which asks me for the category and description.
 
-## Design ideas (for the design pass later, not to fix now)
-- On iPhone, 8 categories in 3 columns leave an empty spot in the last row. Try 2 columns on phones so every row is full.
-- Long category names that wrap onto two lines make their whole row taller than the others.
-- Make the log form fit on one iPhone screen so there's no up-and-down scrolling.
+## Design
+- design-mockup.html is the design source of truth. The app must match its four screens exactly (sizes, spacing, font sizes, weights, light and dark colors) and follow the design rules at the bottom of that file.
 
 ## Privacy
 - This is my personal financial data. If the site is hosted somewhere public, the page must ask for a passcode that the Apps Script checks, so nobody with the link can read or add expenses.

@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<!--
+  DESIGN SOURCE OF TRUTH for the expense app.
+  The app's pages must look exactly like the four screens in this file:
+  same sizes, spacing, font sizes, weights and colors.
+  Every number and name in this file is made up (it is safe for a public repo);
+  the real data comes from the Google Sheet.
+  Sizes are CSS px at iPhone scale: 1 px here = 1 pt on the phone (frames are 393 x 852).
+  The written rules for behavior are at the bottom of this file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense app: design mockup</title>
+<style>
+/* ===== Colors, light mode (default) ===== */
+:root{
+  --page:#E8E8EB;          /* only the background behind the phone frames in this file */
+  --bg:#FFFFFF;            /* app background */
+  --text:#1D1D1F;          /* main text */
+  --text-2:#6E6E73;        /* secondary text: "Used ...", dates, labels, chevrons */
+  --line:rgba(0,0,0,.09);  /* thin dividers between rows, empty part of bars */
+  --line-strong:rgba(0,0,0,.18); /* card borders, + button, empty part of rings */
+  --fill:#EFEFF1;          /* Expense | Refund switch track */
+  --seg-on:#FFFFFF;        /* selected half of Expense | Refund */
+  --knob:#FFFFFF;          /* toggle switch knob */
+  --green:#639922;         /* spent, Save button */
+  --green-light:#C0DD97;   /* upcoming (recurring bills not yet added) */
+  --amber:#BA7517;         /* 90% to 100% used */
+  --red:#E24B4A;           /* over budget */
+  --sel-bg:#EAF3DE;        /* selected category button */
+  --sel-text:#3B6D11;
+  --sel-line:#97C459;
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+}
+/* ===== Colors, dark mode (follows the phone's setting) ===== */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0;
+    --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
+    --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
+    --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
+  }
+}
+/* Same dark colors, used by the preview buttons at the top of this file */
+:root[data-theme="dark"]{
+  --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0;
+  --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
+  --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
+  --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
+}
+
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--page);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.icon{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.125em;flex:none}
+
+/* ----- Preview controls and layout of this file (not part of the app) ----- */
+.preview-bar{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:20px;font-size:14px;color:var(--text-2)}
+.preview-bar button{border:1px solid var(--line-strong);border-radius:8px;padding:5px 12px;color:var(--text)}
+.screens{display:flex;flex-wrap:wrap;gap:28px;justify-content:center}
+.screen{margin:0}
+.screen figcaption{text-align:center;font-size:14px;color:var(--text-2);margin-bottom:8px}
+
+/* ----- Phone frame (not part of the app) ----- */
+.phone{width:393px;height:852px;background:var(--bg);border:1px solid var(--line-strong);border-radius:54px;overflow:hidden;position:relative}
+/* Status bar and home bar are DRAWN BY THE IPHONE, not by the app.
+   In the app, use padding-top: env(safe-area-inset-top) and
+   padding-bottom: env(safe-area-inset-bottom) to leave room for them. */
+.statusbar{height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 32px 0 44px;font-size:16px;font-weight:600}
+.island{width:124px;height:36px;background:#000;border-radius:18px}
+.homebar{position:absolute;bottom:8px;left:50%;margin-left:-67px;width:134px;height:5px;border-radius:3px;background:var(--text)}
+
+/* ===================== APP STYLES (copy these) ===================== */
+.content{padding:0 20px}
+
+/* Shared header: left slot | month | right slot */
+.header{height:44px;display:grid;grid-template-columns:34px 1fr 34px;align-items:center}
+.month{display:flex;align-items:center;justify-content:center;gap:14px;font-size:17px;font-weight:500}
+.month .icon{font-size:18px;color:var(--text-2)}
+.home{font-size:22px;display:flex}
+.plus{width:34px;height:34px;border:.5px solid var(--line-strong);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px}
+.page-title{text-align:center;font-size:17px;font-weight:500}
+
+/* Summary: text stack on the left, ring on the right.
+   padding 0 36px + the page's 20px = 56 pt from each screen edge. */
+.summary{display:flex;align-items:center;justify-content:space-between;padding:0 36px;margin:10px 0 18px}
+/* Dashboard only: "Total spend" is wider, so spread the two evenly instead */
+.summary.even{padding:0;justify-content:space-evenly}
+.s-title{font-size:34px;font-weight:500;line-height:1.15}
+.s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
+.s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
+.ring{display:block;flex:none;width:116px;height:116px}
+.ring .track{fill:none;stroke:var(--line-strong);stroke-width:12}
+.ring .arc{fill:none;stroke-width:12}
+.ring .pct{font-size:24px;font-weight:500;fill:var(--text);font-family:var(--font)}
+
+/* Group and category cards */
+.card{border:.5px solid var(--line-strong);border-radius:14px;padding:14px;margin-bottom:12px}
+.card-top{display:flex;justify-content:space-between;font-size:17px}
+.card-name{font-weight:500}
+.over{color:var(--red)}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:10px 0 8px}
+.card-used{font-size:14px;color:var(--text-2)}
+
+/* One-line facts under the Dashboard cards (Rent, Travel) */
+.fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
+
+/* "Recent in Food" list on the Category page */
+.list-label{font-size:15px;color:var(--text-2);margin:16px 0 2px}
+.recent{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:.5px solid var(--line);font-size:15px}
+.recent:last-child{border-bottom:none}
+.recent .meta{font-size:14px;color:var(--text-2)}
+
+/* Expense list */
+.exp-list{border-top:.5px solid var(--line-strong);padding-top:4px}
+.section{display:flex;justify-content:space-between;font-size:14px;color:var(--text-2);padding:10px 0 2px}
+.section.spent{padding-top:12px}
+.exp{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:.5px solid var(--line)}
+.exp-name{font-size:16px}
+.exp-date{font-size:13px;color:var(--text-2)}
+.exp-date .icon{font-size:13px;vertical-align:-2px}
+.exp-amt{font-size:16px}
+.exp.upcoming{color:var(--text-2)}       /* "Coming up" rows are lighter */
+.exp.refund .exp-amt{color:var(--green)} /* refunds: green, shown as -$12.00 */
+.exp.last{border-bottom:none}
+/* Pinned to the bottom; only the list above it scrolls */
+.total{position:absolute;left:20px;right:20px;bottom:30px;background:var(--bg);border-top:.5px solid var(--line-strong);padding:12px 0 6px;display:flex;justify-content:space-between;align-items:baseline}
+.total-label{font-size:17px;font-weight:500}
+.total-amt{font-size:20px;font-weight:500}
+
+/* Log expense: four blocks spread with equal gaps.
+   In the app this column fills the screen between the header and the bottom safe area
+   (720 pt on this 852 pt phone = 852 - 54 status bar - 44 header - 34 home bar). */
+.log-body{height:720px;display:flex;flex-direction:column;justify-content:space-evenly}
+.amount-block{text-align:center}
+.amount{font-size:52px;font-weight:500;line-height:1.1}
+.segment{display:inline-flex;margin-top:12px;background:var(--fill);border-radius:10px;padding:3px}
+.segment span{font-size:14px;padding:5px 16px;border-radius:8px;color:var(--text-2)}
+.segment .on{background:var(--seg-on);border:.5px solid var(--line-strong);color:var(--text)}
+.field-label{font-size:15px;color:var(--text-2);margin-bottom:8px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cat{height:46px;border:.5px solid var(--line-strong);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.cat.selected{border:1.5px solid var(--sel-line);background:var(--sel-bg);color:var(--sel-text);font-weight:500}
+.cat.selected .icon{font-size:16px;margin-right:6px}
+.details{border:.5px solid var(--line-strong);border-radius:14px}
+.detail{display:flex;justify-content:space-between;align-items:center;height:46px;padding:0 14px;border-bottom:.5px solid var(--line);font-size:16px}
+.detail:last-child{border-bottom:none}
+.detail .value{color:var(--text-2)}
+.detail .value .icon{font-size:14px;vertical-align:-2px}
+.switch{width:44px;height:26px;border-radius:13px;background:var(--line-strong);position:relative;display:inline-block}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--knob)}
+.save{height:54px;border-radius:14px;background:var(--green);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:500;color:#fff;width:100%}
+/* =================== END OF APP STYLES =================== */
+
+/* ----- Design rules section (not part of the app) ----- */
+.rules{max-width:760px;margin:40px auto 20px;line-height:1.55;font-size:15px}
+.rules h2{font-size:22px;margin:0 0 6px}
+.rules h3{font-size:17px;margin:22px 0 4px}
+.rules ul{margin:4px 0;padding-left:20px}
+.rules li{margin:3px 0}
+.rules code{font-size:13px;background:var(--fill);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+
+<!-- Icon set (Tabler-style line icons, 24x24, stroke 2) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></symbol>
+</svg>
+
+<div class="preview-bar">Preview:
+  <button onclick="document.documentElement.removeAttribute('data-theme')">Phone setting</button>
+  <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+  <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+</div>
+
+<div class="screens">
+
+<!-- ======================= SCREEN 1: DASHBOARD ======================= -->
+<figure class="screen">
+<figcaption>1 · Dashboard</figcaption>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="island"></span><span>▮▮▮ ▭</span></div>
+  <div class="content">
+    <header class="header">
+      <span></span>
+      <div class="month"><svg class="icon"><use href="#i-left"/></svg>December<svg class="icon"><use href="#i-right"/></svg></div>
+      <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
+    </header>
+
+    <section class="summary even">
+      <div>
+        <div class="s-title">Total spend</div>
+        <div class="s-left">$612 left</div>
+        <div class="s-used">Used $1,388 of $2,000</div>
+      </div>
+      <!-- Ring: r = 53, circumference = 2 x pi x 53 = 333.
+           Light arc = used (spent + upcoming) = 69.4% -> 0.694 x 333 = 231.1
+           Dark arc on top = spent = 53.5% -> 178.2 -->
+      <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="69 percent used">
+        <circle class="track" cx="60" cy="60" r="53"/>
+        <circle class="arc" cx="60" cy="60" r="53" stroke="var(--green-light)" stroke-dasharray="231.1 101.9" transform="rotate(-90 60 60)"/>
+        <circle class="arc" cx="60" cy="60" r="53" stroke="var(--green)" stroke-dasharray="178.2 154.8" transform="rotate(-90 60 60)"/>
+        <text class="pct" x="60" y="68" text-anchor="middle">69%</text>
+      </svg>
+    </section>
+
+    <div class="card">
+      <div class="card-top"><span class="card-name">Food</span><span>$180 left</span></div>
+      <div class="bar"><div style="width:70%;background:var(--green)"></div></div>
+      <div class="card-used">Used $420 of $600</div>
+    </div>
+    <div class="card">
+      <div class="card-top"><span class="card-name">Needs</span><span>$95 left</span></div>
+      <div class="bar"><div style="width:50%;background:var(--green)"></div><div style="width:18.3%;background:var(--green-light)"></div></div>
+      <div class="card-used">Used $205 of $300</div>
+    </div>
+    <div class="card">
+      <div class="card-top"><span class="card-name">Wants</span><span>$337 left</span></div>
+      <div class="bar"><div style="width:45.5%;background:var(--green)"></div><div style="width:23.9%;background:var(--green-light)"></div></div>
+      <div class="card-used">Used $763 of $1,100</div>
+    </div>
+
+    <div class="fact"><span>Rent</span><span>$1,800 · autopaid Dec 1</span></div>
+  </div>
+  <div class="homebar"></div>
+</div>
+</figure>
+
+<!-- ======================= SCREEN 2: CATEGORY PAGE (FOOD) ======================= -->
+<figure class="screen">
+<figcaption>2 · Category page (Food)</figcaption>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="island"></span><span>▮▮▮ ▭</span></div>
+  <div class="content">
+    <header class="header">
+      <button class="home" aria-label="Home"><svg class="icon"><use href="#i-home"/></svg></button>
+      <div class="month"><svg class="icon"><use href="#i-left"/></svg>December<svg class="icon"><use href="#i-right"/></svg></div>
+      <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
+    </header>
+
+    <section class="summary">
+      <div>
+        <div class="s-title">Food</div>
+        <div class="s-left">$180 left</div>
+        <div class="s-used">Used $420 of $600</div>
+      </div>
+      <!-- 70% used, no upcoming -> 0.70 x 333 = 233.1 -->
+      <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="70 percent used">
+        <circle class="track" cx="60" cy="60" r="53"/>
+        <circle class="arc" cx="60" cy="60" r="53" stroke="var(--green)" stroke-dasharray="233.1 99.9" transform="rotate(-90 60 60)"/>
+        <text class="pct" x="60" y="68" text-anchor="middle">70%</text>
+      </svg>
+    </section>
+
+    <div class="card">
+      <div class="card-top"><span class="card-name">Groceries</span><span>$12 left</span></div>
+      <div class="bar"><div style="width:94%;background:var(--amber)"></div></div>
+      <div class="card-used">Used $188 of $200</div>
+    </div>
+    <div class="card">
+      <div class="card-top"><span class="card-name">Eating out</span><span>$90 left</span></div>
+      <div class="bar"><div style="width:70%;background:var(--green)"></div></div>
+      <div class="card-used">Used $210 of $300</div>
+    </div>
+    <div class="card">
+      <div class="card-top"><span class="card-name">Drinks</span><span>$78 left</span></div>
+      <div class="bar"><div style="width:22%;background:var(--green)"></div></div>
+      <div class="card-used">Used $22 of $100</div>
+    </div>
+
+    <div class="list-label">Recent in Food</div>
+    <div>
+      <div class="recent"><span>Taco place <span class="meta">· Eating out · Dec 11</span></span><span>$24.50</span></div>
+      <div class="recent"><span>Coffee <span class="meta">· Drinks · Dec 10</span></span><span>$5.75</span></div>
+      <div class="recent"><span>Pizza night <span class="meta">· Eating out · Dec 9</span></span><span>$31.20</span></div>
+    </div>
+  </div>
+  <div class="homebar"></div>
+</div>
+</figure>
+
+<!-- ======================= SCREEN 3: EXPENSE LIST (FUN) ======================= -->
+<figure class="screen">
+<figcaption>3 · Expense list (Fun)</figcaption>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="island"></span><span>▮▮▮ ▭</span></div>
+  <div class="content">
+    <header class="header">
+      <button class="home" aria-label="Home"><svg class="icon"><use href="#i-home"/></svg></button>
+      <div class="month"><svg class="icon"><use href="#i-left"/></svg>December<svg class="icon"><use href="#i-right"/></svg></div>
+      <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
+    </header>
+
+    <section class="summary">
+      <div>
+        <div class="s-title">Fun</div>
+        <div class="s-left">$185 left</div>
+        <div class="s-used">Used $315 of $500</div>
+      </div>
+      <!-- used 63% -> 209.8 (light), spent 51.8% -> 172.5 (dark) -->
+      <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="63 percent used">
+        <circle class="track" cx="60" cy="60" r="53"/>
+        <circle class="arc" cx="60" cy="60" r="53" stroke="var(--green-light)" stroke-dasharray="209.8 123.2" transform="rotate(-90 60 60)"/>
+        <circle class="arc" cx="60" cy="60" r="53" stroke="var(--green)" stroke-dasharray="172.5 160.5" transform="rotate(-90 60 60)"/>
+        <text class="pct" x="60" y="68" text-anchor="middle">63%</text>
+      </svg>
+    </section>
+
+    <div class="exp-list">
+      <div class="section"><span>Coming up</span><span>$55.99</span></div>
+      <div class="exp upcoming"><div><div class="exp-name">Music subscription</div><div class="exp-date">Dec 18 <svg class="icon" aria-label="Recurring"><use href="#i-repeat"/></svg></div></div><span class="exp-amt">$10.99</span></div>
+      <div class="exp upcoming last"><div><div class="exp-name">Climbing gym</div><div class="exp-date">Dec 30 <svg class="icon" aria-label="Recurring"><use href="#i-repeat"/></svg></div></div><span class="exp-amt">$45.00</span></div>
+
+      <div class="section spent"><span>Spent</span></div>
+      <div class="exp"><div><div class="exp-name">Concert tickets</div><div class="exp-date">Dec 12</div></div><span class="exp-amt">$120.00</span></div>
+      <div class="exp"><div><div class="exp-name">Bowling</div><div class="exp-date">Dec 10</div></div><span class="exp-amt">$38.00</span></div>
+      <div class="exp"><div><div class="exp-name">Paperback book</div><div class="exp-date">Dec 10</div></div><span class="exp-amt">$16.01</span></div>
+      <div class="exp"><div><div class="exp-name">Ski gear spread (1 of 2)</div><div class="exp-date">Dec 1 <svg class="icon" aria-label="Recurring"><use href="#i-repeat"/></svg></div></div><span class="exp-amt">$85.00</span></div>
+    </div>
+  </div>
+  <div class="total"><span class="total-label">Total spent</span><span class="total-amt">$259.01</span></div>
+  <div class="homebar"></div>
+</div>
+</figure>
+
+<!-- ======================= SCREEN 4: LOG EXPENSE ======================= -->
+<figure class="screen">
+<figcaption>4 · Log expense</figcaption>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="island"></span><span>▮▮▮ ▭</span></div>
+  <div class="content">
+    <header class="header">
+      <button class="home" aria-label="Home"><svg class="icon"><use href="#i-home"/></svg></button>
+      <div class="page-title">Log expense</div>
+      <span></span>
+    </header>
+
+    <div class="log-body">
+      <div class="amount-block">
+        <div class="amount">$18.50</div>
+        <div class="segment"><span class="on">Expense</span><span>Refund</span></div>
+      </div>
+
+      <div>
+        <div class="field-label">Category</div>
+        <div class="cats">
+          <div class="cat">Groceries</div>
+          <div class="cat selected"><svg class="icon"><use href="#i-check"/></svg>Eating out</div>
+          <div class="cat">Drinks</div>
+          <div class="cat">Needs</div>
+          <div class="cat">Fun</div>
+          <div class="cat">Giving</div>
+          <div class="cat">Rent</div>
+          <div class="cat">Travel</div>
+        </div>
+      </div>
+
+      <div class="details">
+        <div class="detail"><span>Description</span><span class="value">Lunch</span></div>
+        <div class="detail"><span>Date</span><span class="value">Today, Dec 16 <svg class="icon"><use href="#i-right"/></svg></span></div>
+        <div class="detail"><span>Tag</span><span class="value">None <svg class="icon"><use href="#i-right"/></svg></span></div>
+        <div class="detail"><span>I still owe someone</span><span class="switch"></span></div>
+      </div>
+
+      <button class="save">Save $18.50</button>
+    </div>
+  </div>
+  <div class="homebar"></div>
+</div>
+</figure>
+
+</div>
+
+<!-- ======================= DESIGN RULES ======================= -->
+<section class="rules">
+<h2>Design rules (what the pictures can't show)</h2>
+
+<h3>General</h3>
+<ul>
+  <li>The four screens above are the source of truth for the look. Match their sizes, spacing, font sizes, weights and colors exactly. The CSS between "APP STYLES" and "END OF APP STYLES" can be copied as it is.</li>
+  <li>Sizes are CSS px at iPhone scale: 1 px here is 1 pt on the phone. The frames are 393 × 852, an iPhone 15 or 16.</li>
+  <li>The status bar (9:41, signal, battery) and the home bar at the bottom are drawn by iPhone, not by the app. Leave room for them with <code>env(safe-area-inset-top)</code> and <code>env(safe-area-inset-bottom)</code>.</li>
+  <li>Light and dark mode follow the phone's setting. Both color sets are at the top of the style section.</li>
+  <li>Use the iPhone system font (<code>-apple-system</code>).</li>
+  <li>Every number and name here is made up. Real data comes from the Google Sheet.</li>
+</ul>
+
+<h3>Colors of bars and rings</h3>
+<ul>
+  <li>Green under 90% used, amber from 90% to 100%, red when over budget.</li>
+  <li>Dark shade = spent. Light shade = upcoming: recurring bills due later this month that the script hasn't added yet.</li>
+  <li>"Used" = spent + upcoming, so "left" and "used" always add up to the budget.</li>
+  <li>Over budget: the right side of a card says "$X over" in red instead of "$X left".</li>
+</ul>
+
+<h3>Shared header (Dashboard, Category page, Expense list)</h3>
+<ul>
+  <li>Center: the month name with ‹ › arrows. Swiping left or right on the page also changes the month.</li>
+  <li>When the month isn't in the current year, show the year too ("March 2027"), with a small "Today" button that jumps back to this month.</li>
+  <li>Right: the + button opens Log expense.</li>
+  <li>Left: empty on the Dashboard. On deeper pages, a house icon that goes straight to the Dashboard. A swipe from the left edge of the screen goes back one level. Home-screen apps have no browser back button, so the app needs its own.</li>
+  <li>The chosen month carries through: picking March and tapping Food shows March's Food.</li>
+</ul>
+
+<h3>Screen 1: Dashboard</h3>
+<ul>
+  <li>The app opens here, on the current month.</li>
+  <li>Summary: "Total spend", "$X left", "Used $X of $Y" and the ring. The total covers Food, Needs and Wants only, not Rent or Travel.</li>
+  <li>"Total spend" is wider than a category name, so here the text and ring are spread evenly (<code>justify-content: space-evenly</code>) instead of being inset 56 pt.</li>
+  <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
+  <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
+  <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>
+</ul>
+
+<h3>Screen 2: Category page</h3>
+<ul>
+  <li>The summary's big title is the group name. Text and ring are each inset 56 pt from the screen edges.</li>
+  <li>Category cards are full-width rows, never a grid. Tapping a card opens that category's Expense list.</li>
+  <li>"Recent in [group]": the latest few expenses across the group, newest first, as "Name · Category · Date" plus the amount. Tapping a row opens that category's Expense list.</li>
+</ul>
+
+<h3>Screen 3: Expense list</h3>
+<ul>
+  <li>Same summary as the Category page, titled with the category name.</li>
+  <li>The header and summary stay fixed. Only the list scrolls, and "Total spent" stays pinned at the bottom.</li>
+  <li>"Coming up": recurring bills still due this month, soonest first, in lighter text, with their total beside the heading.</li>
+  <li>"Spent": everything already logged, newest first. "Total spent" counts only these, not Coming up.</li>
+  <li>Recurring rows show a small repeat icon after the date. Refunds show in green with a minus sign.</li>
+  <li>Later (milestone 6): tapping a row opens it to edit or delete.</li>
+</ul>
+
+<h3>Screen 4: Log expense</h3>
+<ul>
+  <li>A typical log is: type the amount, tap a category, tap Save.</li>
+  <li>The house icon on the left goes to the Dashboard.</li>
+  <li>The amount is the big number in the center, and the number keypad should open right away. On iPhone the keyboard only opens from a tap, so this works when the screen opens inside the same tap on the + button (for example, as a view within the same page rather than a new page load). If that isn't possible, tapping the amount opens it.</li>
+  <li>Expense | Refund switch: Refund saves a negative amount, like the current Refund checkbox.</li>
+  <li>Category grid: 2 columns, 8 buttons in this order. The selected one turns green with a check. Opening the page from a Category page or Expense list pre-selects that category.</li>
+  <li>Details card: Description, Date (shows "Today", tap to change), Tag, and the "I still owe someone" switch. These replace the current page's "More" section and save to the same columns.</li>
+  <li>The Save button shows the amount ("Save $18.50").</li>
+  <li>The four blocks (amount, category, details, Save) are spread so every gap between them is equal, on any iPhone size.</li>
+</ul>
+
+<h3>Later, don't build yet</h3>
+<ul>
+  <li>Year view: tapping the month name opens a picker that includes "Whole year".</li>
+</ul>
+</section>
+
+</body>
+</html>
