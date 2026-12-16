@@ -12,6 +12,10 @@
 // background. When you come back, app.js reopens this page with the draft.
 
 const DRAFT_KEY = 'expenseTracker.draft';
+// A draft not changed for this long is thrown away, so opening the app
+// later starts on the Dashboard.
+const DRAFT_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
+let restoringDraft = false; // true while a draft is put back (don't re-save it then)
 
 let selectedCategory = '';
 let isRefund = false;
@@ -55,8 +59,9 @@ function logHasInput() {
     el('description').value.trim() !== '' || el('tag').value.trim() !== '' || el('to-pay').checked;
 }
 
-// Keeps what's on the form, or forgets it if the form is empty.
+// Keeps what's on the form (with the time), or forgets it if the form is empty.
 function saveDraft() {
+  if (restoringDraft) return;
   if (!logHasInput()) {
     localStorage.removeItem(DRAFT_KEY);
     return;
@@ -68,20 +73,45 @@ function saveDraft() {
     date: dateTouched ? el('date').value : '', // blank = today
     description: el('description').value,
     tag: el('tag').value,
-    toPay: el('to-pay').checked
+    toPay: el('to-pay').checked,
+    savedAt: Date.now() // when you last changed it
   }));
 }
 
-// Puts a saved draft back on the form. Returns true if there was one.
-function restoreDraft() {
+// The saved draft, or null if there's none or it's older than 30 minutes
+// (an old one is thrown away).
+function readDraft() {
   let draft = null;
   try {
     draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
   } catch (err) {
     draft = null;
   }
+  if (draft && !(Date.now() - draft.savedAt < DRAFT_MAX_AGE_MS)) {
+    localStorage.removeItem(DRAFT_KEY);
+    draft = null;
+  }
+  return draft;
+}
+
+/**
+ * Coming back to the app while it was still open: if the half-typed expense
+ * on the form is older than 30 minutes, clear it. Returns true if it did.
+ */
+function dropOldDraft() {
+  if (!logHasInput() || readDraft()) return false;
+  resetForm();
+  return true;
+}
+
+// Puts a saved draft back on the form. Returns true if there was one
+// (less than 30 minutes old).
+function restoreDraft() {
+  const draft = readDraft();
   if (!draft) return false;
 
+  // While putting it back, don't save: that would reset its time.
+  restoringDraft = true;
   el('amount').value = draft.amount || '';
   selectedCategory = draft.category || '';
   markSelected();
@@ -93,7 +123,7 @@ function restoreDraft() {
   el('tag').value = draft.tag || '';
   el('to-pay').checked = !!draft.toPay;
   updateSaveButton();
-  saveDraft();
+  restoringDraft = false;
   return logHasInput();
 }
 

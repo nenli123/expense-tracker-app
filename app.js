@@ -143,17 +143,20 @@ startOutbox({
 
 // Coming back to the app: open on the Dashboard, unless you're in the middle
 // of typing an expense (then stay on Log expense so you don't lose it).
+// A half-typed expense older than 30 minutes is thrown away first.
 // Also read the month again: things may have changed in the Sheet, or a new
 // month may have started.
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible') return;
+  dropOldDraft();
   const typing = !el('log-view').hidden && logHasInput();
   if (el('passcode-view').hidden && !typing) showDashboard();
   loadMonth();
 });
 
-// Opening the app: the same rule. A half-typed expense (the draft) brings
-// you back to Log expense with it filled in; otherwise the Dashboard.
+// Opening the app: the same rule. A half-typed expense (the draft) less than
+// 30 minutes old brings you back to Log expense with it filled in;
+// otherwise the Dashboard.
 setLogCategories(JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]'));
 
 if (!getPasscode()) {
