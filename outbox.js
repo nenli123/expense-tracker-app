@@ -92,7 +92,10 @@ async function outboxSendNow() {
 
       try {
         await callBackend('add', Object.assign({}, item.expense, { id: item.id }));
-        // The Sheet has it (or already had it): it can leave the outbox.
+        // The Sheet has it (or already had it). Tell the app first (so the
+        // Dashboard keeps counting it until it reloads), then let it leave
+        // the outbox.
+        if (outboxOptions.onSent) outboxOptions.onSent(item);
         writeOutbox(outboxItems().filter(function (i) { return i.id !== item.id; }));
       } catch (err) {
         if (err.badPasscode) {
@@ -149,23 +152,26 @@ function renderOutbox() {
     return !i.problem && (i.failures > 0 || now - i.savedAt > SHOW_AFTER_MS);
   }).length;
 
-  const line = el('outbox-line');
-  if (problems > 0) {
-    // Mention the waiting ones too, so they aren't hidden behind the problem.
-    const waiting = items.length - problems;
-    line.textContent = problems + (problems === 1 ? ' expense needs' : ' expenses need') + ' attention' +
-      (waiting > 0 ? ', ' + waiting + ' waiting' : '') + ' ›';
-    line.className = 'outbox-line problem';
-    line.hidden = false;
-  } else if (late > 0) {
-    line.textContent = items.length + (items.length === 1 ? ' expense' : ' expenses') + ' not in the Sheet yet ›';
-    line.className = 'outbox-line';
-    line.hidden = false;
-  } else {
-    line.hidden = true;
-  }
+  // Every page has its own copy of the line, under its header.
+  document.querySelectorAll('.outbox-line').forEach(function (line) {
+    if (problems > 0) {
+      // Mention the waiting ones too, so they aren't hidden behind the problem.
+      const waiting = items.length - problems;
+      line.textContent = problems + (problems === 1 ? ' expense needs' : ' expenses need') + ' attention' +
+        (waiting > 0 ? ', ' + waiting + ' waiting' : '') + ' ›';
+      line.className = 'outbox-line problem';
+      line.hidden = false;
+    } else if (late > 0) {
+      line.textContent = items.length + (items.length === 1 ? ' expense' : ' expenses') + ' not in the Sheet yet ›';
+      line.className = 'outbox-line';
+      line.hidden = false;
+    } else {
+      line.hidden = true;
+    }
+  });
 
   if (!el('outbox-panel').hidden) renderOutboxList(items);
+  if (outboxOptions.onChange) outboxOptions.onChange();
 }
 
 function renderOutboxList(items) {
@@ -227,9 +233,13 @@ function closeOutboxPanel() {
 // ----- Start -----
 
 // options.onBadPasscode: what to do if the Sheet says the passcode is wrong.
+// options.onChange: called whenever the outbox changes (the Dashboard redraws).
+// options.onSent(item): called when an expense has reached the Sheet.
 function startOutbox(options) {
   outboxOptions = options || {};
-  el('outbox-line').addEventListener('click', openOutboxPanel);
+  document.querySelectorAll('.outbox-line').forEach(function (line) {
+    line.addEventListener('click', openOutboxPanel);
+  });
   el('outbox-close').addEventListener('click', closeOutboxPanel);
   el('outbox-retry').addEventListener('click', outboxRetryAll);
 

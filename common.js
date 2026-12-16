@@ -35,3 +35,27 @@ function formatMoney(amount) {
   const text = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (amount < 0 ? '−$' : '$') + text;
 }
+
+// Whole dollars, for the Dashboard: 1388.4 -> '$1,388'
+function formatWholeMoney(amount) {
+  const text = Math.abs(Math.round(amount)).toLocaleString('en-US');
+  return (Math.round(amount) < 0 ? '−$' : '$') + text;
+}
+
+// '2026-12-01' -> 'Dec 1'
+function shortDate(text) {
+  return dateFromText(text).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+// '2026-12' -> 'December'
+function monthName(month) {
+  return dateFromText(month + '-01').toLocaleDateString('en-US', { month: 'long' });
+}
+
+// Makes text from the Sheet safe to put inside HTML, so a name like
+// "<b>Fun</b>" shows as typed instead of turning into bold text.
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}

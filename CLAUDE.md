@@ -11,10 +11,11 @@
 
 ## What the app does
 - A web app I add to my iPhone home screen so it opens like a normal app.
-- Dashboard: total spent this month and spending for each category against its budget, with a simple visual. A button to log an expense.
+- Dashboard: total spend this month (Food, Needs and Wants groups) with a ring, one card per group (Food, Needs, Wants) with a bar, then Rent and Travel as one-line facts, as in design-mockup.html screen 1. A + button to log an expense. It also counts expenses still waiting in the outbox. The Travel line is hidden when that year's travel budget is missing or $0.
+- The app opens on the Dashboard, both when it's reopened and when I come back to it after leaving. The exception: if I'm in the middle of typing an expense, it stays on (or reopens) the Log page with what I typed. A half-typed expense is kept on the phone as a draft until I save it or leave with the house icon.
 - The dashboard shows an Upcoming amount for each category. Upcoming is the recurring bills from the Recurring tab that are due later in the month and haven't been logged yet (the due date is after Last added and not after Last date). Remaining = Budget - Spent - Upcoming, and % used counts Spent + Upcoming. The Dashboard tab in the Sheet already works this way, and the app's dashboard in milestone 4 should match it.
 - Tapping a category shows its entries for the month, newest first.
-- The log-expense page: pick a category, type an amount. The date defaults to today, and the description is optional. It should be fast to use with one hand. After Save, it goes back to the page Log expense was opened from (Dashboard, Category page or Expense list).
+- The log-expense page: pick a category, type an amount. The date defaults to today, and the description is optional. It should be fast to use with one hand. After Save, it stays on the Log page: it shows "Saved ✓", clears the form and is ready for the next expense. The house icon goes back to the Dashboard (and throws away anything half-typed).
 
 ## Data: the Google Sheet
 

@@ -1,16 +1,24 @@
-// The log-expense page: type an amount, tap a category, tap Save.
-
-// Categories are remembered in this browser so the page shows them instantly,
-// then they're refreshed from the Budgets tab in the background.
-const CATEGORIES_KEY = 'expenseTracker.categories';
-
+// The Log expense page (screen 4): type an amount, tap a category, tap Save.
+//
 // el, todayText, dateLabel and formatMoney are in common.js.
 // Sending to the Sheet is done by the outbox (outbox.js).
+// Opening and closing this page is done by app.js, through openLog and closeLog.
+//
+// After Save you stay here, ready for the next expense. The house icon goes
+// back to the Dashboard and throws away anything half-typed.
+//
+// A half-typed expense is kept on the phone as a "draft" (localStorage), so
+// it survives leaving the app, even if the iPhone closes it in the
+// background. When you come back, app.js reopens this page with the draft.
+
+const DRAFT_KEY = 'expenseTracker.draft';
 
 let selectedCategory = '';
 let isRefund = false;
-let savedTimer = null;  // puts the Save button back after "Saved ✓"
-let lastSavedAt = 0;    // to ignore a double tap on Save
+let dateTouched = false;   // true if you picked a date other than today
+let savedTimer = null;     // puts the Save button back after "Saved ✓"
+let lastSavedAt = 0;       // to ignore a double tap on Save
+let logOnClose = null;     // set by app.js: shows the Dashboard again
 
 // The small line above Save. Only used for problems, so it's red.
 function showMessage(text) {
@@ -19,35 +27,74 @@ function showMessage(text) {
 }
 
 
-// ----- Which form is showing -----
+// ----- Opening and closing -----
 
-function showPasscodeForm(errorText) {
-  el('expense-form').hidden = true;
-  el('loading').textContent = '';
-  el('passcode-form').hidden = false;
-  el('passcode-message').textContent = errorText || '';
-  el('passcode-message').className = 'message' + (errorText ? ' error' : '');
-  el('passcode').value = '';
-  el('passcode').focus();
+/**
+ * Opens the page. Called inside the tap on +, so focusing the amount opens
+ * the number keypad straight away on iPhone.
+ */
+function openLog() {
+  showMessage('');
+  el('amount').focus();
 }
 
-function showExpenseForm() {
-  el('passcode-form').hidden = true;
-  el('loading').textContent = '';
-  el('expense-form').hidden = false;
+// The house icon: throw away anything half-typed and go to the Dashboard.
+function closeLog() {
+  document.activeElement.blur(); // close the keypad
+  resetForm();
+  showMessage('');
+  if (logOnClose) logOnClose();
 }
 
-// What to do when a request fails.
-function handleError(err) {
-  if (err.badPasscode) {
-    localStorage.removeItem(CATEGORIES_KEY);
-    showPasscodeForm('Wrong passcode. Try again.');
-  } else if (el('expense-form').hidden) {
-    el('loading').textContent = err.message;
-    el('loading').className = 'message error';
-  } else {
-    showMessage(err.message);
+
+// ----- The draft (a half-typed expense) -----
+
+// True if anything has been typed, picked or changed on the form.
+function logHasInput() {
+  return el('amount').value !== '' || selectedCategory !== '' || isRefund || dateTouched ||
+    el('description').value.trim() !== '' || el('tag').value.trim() !== '' || el('to-pay').checked;
+}
+
+// Keeps what's on the form, or forgets it if the form is empty.
+function saveDraft() {
+  if (!logHasInput()) {
+    localStorage.removeItem(DRAFT_KEY);
+    return;
   }
+  localStorage.setItem(DRAFT_KEY, JSON.stringify({
+    amount: el('amount').value,
+    category: selectedCategory,
+    refund: isRefund,
+    date: dateTouched ? el('date').value : '', // blank = today
+    description: el('description').value,
+    tag: el('tag').value,
+    toPay: el('to-pay').checked
+  }));
+}
+
+// Puts a saved draft back on the form. Returns true if there was one.
+function restoreDraft() {
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+  } catch (err) {
+    draft = null;
+  }
+  if (!draft) return false;
+
+  el('amount').value = draft.amount || '';
+  selectedCategory = draft.category || '';
+  markSelected();
+  isRefund = !!draft.refund;
+  setRefund(isRefund);
+  setDate(draft.date || todayText());
+  dateTouched = !!draft.date && draft.date !== todayText();
+  el('description').value = draft.description || '';
+  el('tag').value = draft.tag || '';
+  el('to-pay').checked = !!draft.toPay;
+  updateSaveButton();
+  saveDraft();
+  return logHasInput();
 }
 
 
@@ -55,7 +102,12 @@ function handleError(err) {
 
 const CHECK_ICON = '<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>';
 
-function renderCategories(categories) {
+// Draws the category buttons. app.js calls this whenever the Budgets tab
+// has been read.
+function setLogCategories(categories) {
+  // If the picked category was removed from the Budgets tab, unpick it.
+  if (!categories.some(function (c) { return c.name === selectedCategory; })) selectedCategory = '';
+
   const box = el('categories');
   box.innerHTML = '';
   categories.forEach(function (category) {
@@ -87,6 +139,7 @@ function markSelected() {
 function selectCategory(name) {
   selectedCategory = name;
   markSelected();
+  saveDraft();
   showMessage('');
   // No amount yet: open the number keypad. Otherwise close the keypad,
   // so the Save button isn't hidden behind it.
@@ -94,32 +147,6 @@ function selectCategory(name) {
     el('amount').focus();
   } else {
     el('amount').blur();
-  }
-}
-
-async function loadCategories() {
-  const cached = JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]');
-  if (cached.length > 0) {
-    renderCategories(cached);
-    showExpenseForm();
-  } else {
-    el('loading').textContent = 'Loading categories…';
-    el('loading').className = 'message';
-  }
-
-  try {
-    const result = await callBackend('month');
-    localStorage.setItem(CATEGORIES_KEY, JSON.stringify(result.categories));
-    // If the picked category was removed from the Budgets tab, unpick it.
-    const stillThere = result.categories.some(function (c) { return c.name === selectedCategory; });
-    if (!stillThere) selectedCategory = '';
-    renderCategories(result.categories);
-    showExpenseForm();
-  } catch (err) {
-    // No internet but the categories are remembered: carry on. You can still
-    // log expenses, and the outbox sends them when the connection is back.
-    if (cached.length > 0 && !err.badPasscode) return;
-    handleError(err);
   }
 }
 
@@ -159,6 +186,7 @@ function setRefund(on) {
   el('kind-refund').classList.toggle('on', on);
   el('kind-refund').setAttribute('aria-pressed', on ? 'true' : 'false');
   updateSaveButton();
+  saveDraft();
 }
 
 
@@ -173,6 +201,8 @@ function setDate(text) {
 // An empty date means today.
 function onDateChange() {
   setDate(el('date').value || todayText());
+  dateTouched = el('date').value !== todayText();
+  saveDraft();
 }
 
 
@@ -184,16 +214,18 @@ function resetForm() {
   el('amount').value = '';
   setRefund(false);
   setDate(todayText());
+  dateTouched = false;
   el('description').value = '';
   el('tag').value = '';
   el('to-pay').checked = false;
   updateSaveButton();
+  saveDraft(); // the form is empty now, so this forgets the draft
 }
 
 function saveExpense(event) {
   event.preventDefault(); // stop the browser from reloading the page
 
-  // A second tap right after saving (the form is empty by then) is ignored.
+  // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
 
   if (!selectedCategory) {
@@ -221,7 +253,9 @@ function saveExpense(event) {
   outboxAdd(expense);
   lastSavedAt = Date.now();
 
-  document.activeElement.blur(); // close the keypad
+  // Stay on this page, cleared and ready for the next expense. The keypad
+  // closes so you can see "Saved ✓"; tap the amount to type the next one.
+  document.activeElement.blur();
   showMessage('');
   resetForm();
   el('save').textContent = 'Saved ✓';
@@ -231,16 +265,12 @@ function saveExpense(event) {
 
 // ----- Start -----
 
-el('passcode-form').addEventListener('submit', function (event) {
-  event.preventDefault();
-  savePasscode(el('passcode').value);
-  el('passcode-form').hidden = true;
-  loadCategories();
-  outboxSendNow(); // anything that was waiting for the passcode
-});
-
 el('expense-form').addEventListener('submit', saveExpense);
+el('log-home').addEventListener('click', closeLog);
 el('amount').addEventListener('input', onAmountInput);
+// Typing in any box (or flipping the switch) updates the draft.
+el('expense-form').addEventListener('input', saveDraft);
+el('expense-form').addEventListener('change', saveDraft);
 el('kind-expense').addEventListener('click', function () { setRefund(false); });
 el('kind-refund').addEventListener('click', function () { setRefund(true); });
 el('date').addEventListener('change', onDateChange);
@@ -257,28 +287,15 @@ el('date').addEventListener('click', function () {
   }
 });
 
+// Start with an empty form. (app.js puts a draft back, if there is one.)
+// Nothing here may call saveDraft, or it would erase that draft first.
 setDate(todayText());
 updateSaveButton();
 
 // A home-screen app can stay open in the background for days. When you come
-// back to it, move the date to today, unless you changed it yourself.
+// back to it, move the date to today, unless you picked a date yourself.
 // Either way, redo the label ("Today" may now be "Yesterday").
-let lastToday = todayText();
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible') return;
-  const today = todayText();
-  if (today !== lastToday) {
-    setDate(el('date').value === lastToday ? today : el('date').value);
-  }
-  lastToday = today;
+  setDate(dateTouched ? el('date').value : todayText());
 });
-
-startOutbox({
-  onBadPasscode: function () { handleError({ badPasscode: true }); }
-});
-
-if (getPasscode()) {
-  loadCategories();
-} else {
-  showPasscodeForm();
-}

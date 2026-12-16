@@ -182,9 +182,13 @@ input.switch:checked::after{transform:translateX(18px)}
 /* Messages: "Loading…", errors. */
 .message{margin:0;font-size:15px;color:var(--text-2);text-align:center}
 .message.error{color:var(--red)}
-#loading{padding-top:40px}
-/* When empty, it must take no space, or the page is taller than the screen. */
-#loading:empty{display:none}
+
+/* Dashboard: below the header, this part scrolls if it doesn't fit (the
+   page itself never scrolls). */
+.dash-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px}
+#dash-status{padding-top:16px}
+/* When empty, it must take no space. */
+#dash-status:empty{display:none}
 
 /* Outbox: the line under the header (only when something hasn't reached
    the Sheet), and the full-screen list it opens. The list rows reuse the

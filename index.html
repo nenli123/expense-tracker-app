@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Log expense</title>
+  <title>Expenses</title>
 
   <!-- Home screen: open full-screen like a normal app, named "Expenses". -->
   <link rel="manifest" href="manifest.json">
@@ -14,45 +14,59 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=6 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=8 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. -->
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
   </svg>
 
+  <!-- The app has "views" (pages) in this one file. Only one shows at a time;
+       app.js switches between them. Staying in one page is what lets the
+       number keypad open straight away when you tap +. -->
   <div class="app">
-    <div class="content">
+
+    <!-- ===== Dashboard (screen 1) ===== -->
+    <section id="dashboard-view" class="content view" hidden>
       <header class="header">
-        <span></span><!-- the house icon goes here once the Dashboard exists -->
+        <span></span>
+        <!-- The arrows start working in the next step (changing months). -->
+        <div class="month"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg><span id="dash-month"></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></div>
+        <button type="button" id="dash-plus" class="plus" aria-label="Log expense"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </header>
+
+      <!-- Shown only when an expense hasn't reached the Sheet (outbox.js). -->
+      <button type="button" class="outbox-line" hidden></button>
+
+      <!-- Below the header, this part scrolls if it doesn't fit. -->
+      <div class="dash-body">
+        <section id="dash-summary" class="summary even"></section>
+        <div id="dash-cards"></div>
+        <div id="dash-facts"></div>
+        <p id="dash-status" class="message" role="status"></p>
+      </div>
+    </section>
+
+    <!-- ===== Log expense (screen 4) ===== -->
+    <section id="log-view" class="content view" hidden>
+      <header class="header">
+        <button type="button" id="log-home" class="home" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></button>
         <div class="page-title">Log expense</div>
         <span></span>
       </header>
 
-      <!-- Shown only when an expense hasn't reached the Sheet after 10 seconds,
-           or a send failed. Tap it to see the list. (outbox.js) -->
-      <button type="button" id="outbox-line" class="outbox-line" hidden></button>
+      <button type="button" class="outbox-line" hidden></button>
 
-      <!-- Shown the first time, or after a wrong passcode. -->
-      <form id="passcode-form" class="passcode" hidden>
-        <label class="field-label" for="passcode">Passcode</label>
-        <div class="details">
-          <div class="detail">
-            <input id="passcode" type="password" autocomplete="current-password" required>
-          </div>
-        </div>
-        <p id="passcode-message" class="message" role="status"></p>
-        <button type="submit" class="save">Unlock</button>
-      </form>
-
-      <!-- The expense form (screen 4). Four blocks with equal gaps:
-           amount, category, details, Save. -->
-      <form id="expense-form" class="log-body" hidden novalidate>
+      <!-- Four blocks with equal gaps: amount, category, details, Save. -->
+      <form id="expense-form" class="log-body" novalidate>
         <div class="amount-block">
           <input id="amount" class="amount" type="text" inputmode="decimal"
                  autocomplete="off" placeholder="$0.00" aria-label="Amount">
@@ -95,9 +109,26 @@
           <button type="submit" id="save" class="save">Save</button>
         </div>
       </form>
+    </section>
 
-      <p id="loading" class="message" role="status"></p>
-    </div>
+    <!-- ===== Passcode: the first time, or after a wrong passcode ===== -->
+    <section id="passcode-view" class="content view" hidden>
+      <header class="header">
+        <span></span>
+        <div class="page-title">Expenses</div>
+        <span></span>
+      </header>
+      <form id="passcode-form" class="passcode">
+        <label class="field-label" for="passcode">Passcode</label>
+        <div class="details">
+          <div class="detail">
+            <input id="passcode" type="password" autocomplete="current-password" required>
+          </div>
+        </div>
+        <p id="passcode-message" class="message" role="status"></p>
+        <button type="submit" class="save">Unlock</button>
+      </form>
+    </section>
   </div>
 
   <!-- The list of expenses that haven't reached the Sheet yet. Covers the
@@ -115,10 +146,12 @@
     </div>
   </div>
 
-  <script src="config.js?v=6"></script>
-  <script src="api.js?v=6"></script>
-  <script src="common.js?v=6"></script>
-  <script src="outbox.js?v=6"></script>
-  <script src="log.js?v=6"></script>
+  <script src="config.js?v=8"></script>
+  <script src="api.js?v=8"></script>
+  <script src="common.js?v=8"></script>
+  <script src="outbox.js?v=8"></script>
+  <script src="log.js?v=8"></script>
+  <script src="dashboard.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
