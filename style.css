@@ -36,15 +36,20 @@
 /* Anything with the hidden attribute stays hidden, even if a class below
    gives it display:flex. */
 [hidden]{display:none !important}
-/* The page never moves sideways. */
-html,body{overflow-x:clip}
+/* The page itself never scrolls or bounces: the app fills exactly the window
+   it's given. If something is too tall, only its own area scrolls (like the
+   log form on a very small phone, or later the Dashboard's cards). */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .icon{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.125em;flex:none}
 
 /* Leaves room for the iPhone's status bar at the top and home bar at the
-   bottom. On a laptop, the app stays phone-width in the middle. */
-.app{max-width:480px;margin:0 auto;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+   bottom. On a laptop, the app stays phone-width in the middle.
+   It's a column: the header on top, and the page's body filling the rest. */
+.app{height:100%;max-width:480px;margin:0 auto;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-direction:column}
+.app > .content{flex:1;min-height:0;display:flex;flex-direction:column}
+.header{flex:none}
 
 /* ===================== APP STYLES (from the mockup) ===================== */
 .content{padding:0 20px}
@@ -107,8 +112,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Log expense: four blocks spread with equal gaps.
    The column fills the screen between the header and the bottom safe area
    (the mockup's 720 pt = 852 - 54 status bar - 44 header - 34 home bar).
-   min-height instead of height: on a very short screen it can grow and scroll. */
-.log-body{min-height:calc(100dvh - env(safe-area-inset-top) - 44px - env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-evenly}
+   flex:1 fills the space left under the header. If a very short phone can't
+   fit the blocks, only this column scrolls.
+   The equal gaps (the mockup's justify-content:space-evenly) are made with
+   "auto" margins above each block and below the last one: same look, but if
+   the blocks don't fit, the gaps shrink to 0 and the top stays reachable. */
+.log-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.log-body > *{margin-top:auto}
+.log-body::after{content:"";margin-top:auto}
 .amount-block{text-align:center}
 .amount{font-size:52px;font-weight:500;line-height:1.1}
 .segment{display:inline-flex;margin-top:12px;background:var(--fill);border-radius:10px;padding:3px}
@@ -172,6 +183,8 @@ input.switch:checked::after{transform:translateX(18px)}
 .message{margin:0;font-size:15px;color:var(--text-2);text-align:center}
 .message.error{color:var(--red)}
 #loading{padding-top:40px}
+/* When empty, it must take no space, or the page is taller than the screen. */
+#loading:empty{display:none}
 
 /* Passcode screen: same pieces as the log page. */
 .passcode{padding-top:40px}
