@@ -4,40 +4,13 @@
 // then they're refreshed from the Budgets tab in the background.
 const CATEGORIES_KEY = 'expenseTracker.categories';
 
+// el, todayText, dateLabel and formatMoney are in common.js.
+// Sending to the Sheet is done by the outbox (outbox.js).
+
 let selectedCategory = '';
 let isRefund = false;
-let savedTimer = null; // puts the Save button back after "Saved ✓"
-
-function el(id) {
-  return document.getElementById(id);
-}
-
-// Today as 'yyyy-MM-dd', in this device's time zone.
-function todayText() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-
-// '2026-12-16' -> a Date at midnight on that day, in this device's time zone.
-function dateFromText(text) {
-  const parts = text.split('-').map(Number);
-  return new Date(parts[0], parts[1] - 1, parts[2]);
-}
-
-// What the Date row shows: "Today, Dec 16", "Yesterday, Dec 15",
-// "Mon, Dec 14", or "Dec 14, 2025" for another year.
-function dateLabel(text) {
-  const date = dateFromText(text);
-  const today = dateFromText(todayText());
-  // Math.round, because a day with a clock change is 23 or 25 hours long.
-  const daysAgo = Math.round((today - date) / 86400000);
-  const monthDay = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  if (daysAgo === 0) return 'Today, ' + monthDay;
-  if (daysAgo === 1) return 'Yesterday, ' + monthDay;
-  if (daysAgo === -1) return 'Tomorrow, ' + monthDay;
-  if (date.getFullYear() !== today.getFullYear()) return monthDay + ', ' + date.getFullYear();
-  return date.toLocaleDateString('en-US', { weekday: 'short' }) + ', ' + monthDay;
-}
+let savedTimer = null;  // puts the Save button back after "Saved ✓"
+let lastSavedAt = 0;    // to ignore a double tap on Save
 
 // The small line above Save. Only used for problems, so it's red.
 function showMessage(text) {
@@ -143,6 +116,9 @@ async function loadCategories() {
     renderCategories(result.categories);
     showExpenseForm();
   } catch (err) {
+    // No internet but the categories are remembered: carry on. You can still
+    // log expenses, and the outbox sends them when the connection is back.
+    if (cached.length > 0 && !err.badPasscode) return;
     handleError(err);
   }
 }
@@ -160,12 +136,6 @@ function parseAmount(text) {
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null;
   const amount = Number(cleaned);
   return amount > 0 ? amount : null;
-}
-
-// 1234.5 -> '$1,234.50', -12 -> '−$12.00'
-function formatMoney(amount) {
-  const text = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return (amount < 0 ? '−$' : '$') + text;
 }
 
 // Keeps a "$" in front of what you type, like the big number in the design.
@@ -220,8 +190,11 @@ function resetForm() {
   updateSaveButton();
 }
 
-async function saveExpense(event) {
+function saveExpense(event) {
   event.preventDefault(); // stop the browser from reloading the page
+
+  // A second tap right after saving (the form is empty by then) is ignored.
+  if (Date.now() - lastSavedAt < 1000) return;
 
   if (!selectedCategory) {
     showMessage('Pick a category.');
@@ -243,24 +216,16 @@ async function saveExpense(event) {
     toPay: el('to-pay').checked
   };
 
-  // Close the keypad, and turn the button off while saving so a double tap
-  // can't save twice.
-  document.activeElement.blur();
+  // The expense is kept on this phone and sent to the Sheet in the background,
+  // so "Saved ✓" shows straight away. See outbox.js.
+  outboxAdd(expense);
+  lastSavedAt = Date.now();
+
+  document.activeElement.blur(); // close the keypad
   showMessage('');
-  el('save').disabled = true;
-  el('save').textContent = 'Saving…';
-  try {
-    await callBackend('add', expense);
-    resetForm();
-    el('save').textContent = 'Saved ✓';
-    savedTimer = setTimeout(updateSaveButton, 2000);
-  } catch (err) {
-    // Keep what you typed, so you can try again.
-    updateSaveButton();
-    handleError(err);
-  } finally {
-    el('save').disabled = false;
-  }
+  resetForm();
+  el('save').textContent = 'Saved ✓';
+  savedTimer = setTimeout(updateSaveButton, 2000);
 }
 
 
@@ -271,6 +236,7 @@ el('passcode-form').addEventListener('submit', function (event) {
   savePasscode(el('passcode').value);
   el('passcode-form').hidden = true;
   loadCategories();
+  outboxSendNow(); // anything that was waiting for the passcode
 });
 
 el('expense-form').addEventListener('submit', saveExpense);
@@ -305,6 +271,10 @@ document.addEventListener('visibilitychange', function () {
     setDate(el('date').value === lastToday ? today : el('date').value);
   }
   lastToday = today;
+});
+
+startOutbox({
+  onBadPasscode: function () { handleError({ badPasscode: true }); }
 });
 
 if (getPasscode()) {

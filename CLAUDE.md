@@ -41,6 +41,7 @@ Income tab:
 IDs (Expenses column G, Income column E):
 - Every row needs a unique ID. The app uses IDs, never row numbers, to find a row to edit or delete, because row numbers change when I sort or delete rows.
 - The Apps Script creates an ID whenever it adds a row (Utilities.getUuid() is fine).
+- Exception: expenses saved in the app get their ID on the phone, before the first send (the outbox, outbox.js). If an add arrives with an ID that's already in column G, the script adds nothing, so a retry never adds a row twice. Save shows "Saved ✓" at once; the expense stays on the phone until the Sheet confirms it.
 - I also add and edit rows by hand in the browser, and those rows start with a blank ID. The script must fill in missing IDs: with an onEdit trigger when I edit a row, and again whenever it reads the tab.
 
 Recurring tab (bills that repeat, like rent and subscriptions):

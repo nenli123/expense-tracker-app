@@ -14,10 +14,10 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=4 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=6 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. -->
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -33,6 +33,10 @@
         <div class="page-title">Log expense</div>
         <span></span>
       </header>
+
+      <!-- Shown only when an expense hasn't reached the Sheet after 10 seconds,
+           or a send failed. Tap it to see the list. (outbox.js) -->
+      <button type="button" id="outbox-line" class="outbox-line" hidden></button>
 
       <!-- Shown the first time, or after a wrong passcode. -->
       <form id="passcode-form" class="passcode" hidden>
@@ -96,8 +100,25 @@
     </div>
   </div>
 
-  <script src="config.js?v=4"></script>
-  <script src="api.js?v=4"></script>
-  <script src="log.js?v=4"></script>
+  <!-- The list of expenses that haven't reached the Sheet yet. Covers the
+       whole screen; Done closes it. (outbox.js) -->
+  <div id="outbox-panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="outbox-title" hidden>
+    <div class="panel-inner">
+      <header class="panel-header">
+        <span></span>
+        <div class="page-title" id="outbox-title">Not in the Sheet yet</div>
+        <button type="button" id="outbox-close" class="panel-done">Done</button>
+      </header>
+      <p class="panel-note">These are saved on this phone. They go to the Sheet by themselves when they can.</p>
+      <div id="outbox-list" class="panel-list"></div>
+      <button type="button" id="outbox-retry" class="save">Try again now</button>
+    </div>
+  </div>
+
+  <script src="config.js?v=6"></script>
+  <script src="api.js?v=6"></script>
+  <script src="common.js?v=6"></script>
+  <script src="outbox.js?v=6"></script>
+  <script src="log.js?v=6"></script>
 </body>
 </html>

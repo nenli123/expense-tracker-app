@@ -186,6 +186,24 @@ input.switch:checked::after{transform:translateX(18px)}
 /* When empty, it must take no space, or the page is taller than the screen. */
 #loading:empty{display:none}
 
+/* Outbox: the line under the header (only when something hasn't reached
+   the Sheet), and the full-screen list it opens. The list rows reuse the
+   Expense list styles (.exp) from the mockup. */
+.outbox-line{flex:none;align-self:center;margin:0 0 4px;padding:5px 14px;border-radius:14px;background:var(--fill);font-size:14px;color:var(--amber)}
+.outbox-line.problem{color:var(--red)}
+.panel{position:fixed;inset:0;z-index:10;background:var(--bg)}
+.panel-inner{height:100%;max-width:480px;margin:0 auto;padding:env(safe-area-inset-top) 20px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.panel-header{flex:none;height:44px;display:grid;grid-template-columns:60px 1fr 60px;align-items:center}
+.panel-done{justify-self:end;font-size:17px;font-weight:500;color:var(--green)}
+.panel-note{flex:none;margin:4px 0 12px;font-size:14px;color:var(--text-2);text-align:center}
+.panel-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-top:.5px solid var(--line-strong)}
+.panel-list .exp{align-items:flex-start}
+.outbox-status{font-size:13px;color:var(--text-2);margin-top:2px}
+.outbox-status.problem{color:var(--red)}
+.outbox-right{flex:none;margin-left:12px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.outbox-delete{font-size:14px;color:var(--red)}
+#outbox-retry{flex:none;margin-top:12px}
+
 /* Passcode screen: same pieces as the log page. */
 .passcode{padding-top:40px}
 .passcode .details{margin-bottom:12px}

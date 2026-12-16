@@ -4,6 +4,10 @@
 // once, so you don't have to type it every time. It's never in the code.
 const PASSCODE_KEY = 'expenseTracker.passcode';
 
+// Give up on a request after this long. Apps Script can take several seconds
+// when it hasn't run for a while, so this is generous.
+const REQUEST_TIMEOUT_MS = 45000;
+
 function getPasscode() {
   return localStorage.getItem(PASSCODE_KEY) || '';
 }
@@ -16,29 +20,52 @@ function forgetPasscode() {
   localStorage.removeItem(PASSCODE_KEY);
 }
 
+// An error caused by the connection, not by what was sent. Trying again later
+// may work, so it has canRetry = true.
+function connectionError(message) {
+  const error = new Error(message);
+  error.canRetry = true;
+  return error;
+}
+
 /**
  * Sends one request to the backend and returns its reply.
  * Example: await callBackend('add', { category: 'Groceries', amount: 12.34 })
- * Throws an Error with a plain message if anything goes wrong. If the passcode
- * was wrong, the error has badPasscode = true and the saved passcode is forgotten.
+ * Throws an Error with a plain message if anything goes wrong:
+ * - err.badPasscode = true: the passcode was wrong (and has been forgotten)
+ * - err.canRetry = true: a connection problem or a passing problem on Google's
+ *   side; trying again later may work
+ * - neither: the backend said no (for example, an unknown category)
  */
 async function callBackend(action, data) {
   const body = Object.assign({}, data, { action: action, passcode: getPasscode() });
 
-  let response;
-  try {
-    // No Content-Type header on purpose: the body goes as plain text, which
-    // Google accepts from another website without an extra permission check.
-    response = await fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(body) });
-  } catch (err) {
-    throw new Error('Could not reach the server. Check your internet connection.');
-  }
+  // Stops the request if it takes too long.
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
 
   let result;
   try {
-    result = await response.json();
-  } catch (err) {
-    throw new Error('The server sent back something unexpected. Check WEB_APP_URL in config.js.');
+    let response;
+    try {
+      // No Content-Type header on purpose: the body goes as plain text, which
+      // Google accepts from another website without an extra permission check.
+      response = await fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(body), signal: controller.signal });
+    } catch (err) {
+      throw connectionError(controller.signal.aborted
+        ? 'The server took too long to answer.'
+        : 'Could not reach the server. Check your internet connection.');
+    }
+
+    try {
+      result = await response.json();
+    } catch (err) {
+      // Usually Google having a moment (it sends an error page instead of an
+      // answer). If it never goes away, check WEB_APP_URL in config.js.
+      throw connectionError('The server sent back something unexpected.');
+    }
+  } finally {
+    clearTimeout(timer);
   }
 
   if (result.badPasscode) {
@@ -48,7 +75,11 @@ async function callBackend(action, data) {
     throw error;
   }
   if (!result.ok) {
-    throw new Error(result.error || 'Something went wrong.');
+    const error = new Error(result.error || 'Something went wrong.');
+    // The backend says whether trying again might work: yes for a problem on
+    // Google's side (busy, timed out), no for a mistake in what was sent.
+    if (result.retry) error.canRetry = true;
+    throw error;
   }
   return result;
 }

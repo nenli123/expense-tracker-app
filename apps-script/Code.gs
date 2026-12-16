@@ -58,22 +58,46 @@ function doGet() {
  * The passcode goes in the body, not the URL, so it doesn't end up in logs.
  */
 function doPost(e) {
+  let data = {};
   try {
-    const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    // Logged at the start, so even a run that's stopped halfway shows what it
+    // was doing (Executions > click the run). Never logs the passcode.
+    console.log('doPost start: action=' + data.action + (data.id ? ' id=' + data.id : '') +
+      (data.month ? ' month=' + data.month : ''));
     if (!passcodeOk(data.passcode)) {
       // badPasscode tells the page to ask for the passcode again.
+      console.warn('doPost: wrong passcode');
       return jsonResponse({ ok: false, badPasscode: true, error: 'Wrong passcode.' });
     }
     if (data.action === 'month') {
       return jsonResponse(readMonth(data.month));
     }
     if (data.action === 'add') {
-      return jsonResponse({ ok: true, expense: addExpense(data) });
+      const expense = addExpense(data);
+      console.log('doPost done: ' + (expense.alreadyAdded ? 'already in the Sheet, nothing added' : 'added') +
+        ' id=' + expense.id);
+      return jsonResponse({ ok: true, expense: expense });
     }
-    return jsonResponse({ ok: false, error: 'Unknown action: ' + data.action });
+    throw userError('Unknown action: ' + data.action);
   } catch (err) {
-    return jsonResponse({ ok: false, error: String(err && err.message || err) });
+    console.error('doPost FAILED: action=' + data.action + (data.id ? ' id=' + data.id : '') +
+      ': ' + (err && err.message || err) + (err && err.stack ? '\n' + err.stack : ''));
+    // retry tells the app whether trying again later might work. A mistake in
+    // what was sent (unknown category, bad amount...) won't fix itself; a
+    // problem on Google's side (busy, timed out...) usually does.
+    return jsonResponse({ ok: false, retry: !(err && err.userError), error: String(err && err.message || err) });
   }
+}
+
+/**
+ * An error caused by what was sent (not by Google having a problem), so
+ * sending the same thing again won't help.
+ */
+function userError(message) {
+  const err = new Error(message);
+  err.userError = true;
+  return err;
 }
 
 
@@ -111,6 +135,18 @@ function addExpense(data) {
 
 /**
  * The real work of addExpense. Only call this while holding the script lock.
+ *
+ * All-or-nothing, in practice: a failure can never leave a half-written row
+ * that a retry can't recognise.
+ * 1. The ID goes into the row first, on its own, and is saved right away.
+ *    (Saving one cell either happens or doesn't.)
+ * 2. Then the whole row is written in one go and saved right away, inside
+ *    doPost's try/catch, so a failure is caught and logged.
+ * 3. The row is read back to check every cell landed. If not: an error, and
+ *    the app tries again.
+ * If anything fails after step 1, the half-written row already carries the
+ * ID, so the retry finds it and completes that same row (it never adds a
+ * second one).
  */
 function addExpenseLocked(data) {
   const tz = Session.getScriptTimeZone();
@@ -118,18 +154,26 @@ function addExpenseLocked(data) {
 
   // ID: the app makes one for each expense before sending it. If the app sends
   // the same expense again (a retry after the reply got lost), the ID is already
-  // in the Sheet, so nothing is added and the row that's there is sent back.
-  // This check happens while holding the lock, so two retries can't both add.
+  // in the Sheet. A complete row with that ID: nothing is added, and that row
+  // is sent back. An incomplete one (an earlier try failed halfway): this try
+  // completes it. This all happens while holding the lock, so two retries
+  // can't both add.
   let id = Utilities.getUuid();
+  let repairRow = null;
   if (data.id != null && data.id !== '') {
     id = String(data.id);
     if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) {
-      throw new Error('ID must be 8 to 64 letters, digits or dashes.');
+      throw userError('ID must be 8 to 64 letters, digits or dashes.');
     }
-    const existing = findExpenseById(sheet, id, tz);
-    if (existing) {
+    const found = findRowById(sheet, id);
+    if (found && isCompleteRow(found.values)) {
+      const existing = rowToExpense(found.values, tz);
       existing.alreadyAdded = true;
       return existing;
+    }
+    if (found) {
+      repairRow = found.row;
+      console.warn('Row ' + found.row + ' has ID ' + id + ' but is incomplete (an earlier try failed). Completing it.');
     }
   }
 
@@ -137,13 +181,13 @@ function addExpenseLocked(data) {
   const category = String(data.category || '').trim();
   const names = getCategories().map(function (c) { return c.name; });
   if (names.indexOf(category) === -1) {
-    throw new Error('Unknown category: "' + category + '". Use one from the Budgets tab.');
+    throw userError('Unknown category: "' + category + '". Use one from the Budgets tab.');
   }
 
   // Amount must be a number and not zero. Negative means a refund.
   const amount = Number(data.amount);
   if (data.amount === '' || data.amount == null || !isFinite(amount) || amount === 0) {
-    throw new Error('Amount must be a number other than 0.');
+    throw userError('Amount must be a number other than 0.');
   }
   const roundedAmount = Math.round(amount * 100) / 100; // keep it to cents
 
@@ -161,8 +205,15 @@ function addExpenseLocked(data) {
     tag: String(data.tag || '').trim()
   };
 
-  const row = nextEmptyRow(sheet);
-  sheet.getRange(row, EXP_COL.toPay).insertCheckboxes(); // make sure To pay is a checkbox
+  const row = repairRow || nextEmptyRow(sheet);
+
+  // Step 1: the ID on its own, saved right away.
+  if (!repairRow) {
+    sheet.getRange(row, EXP_COL.id).setValue(id);
+    SpreadsheetApp.flush();
+  }
+
+  // Step 2: the whole row in one write, saved right away.
   sheet.getRange(row, 1, 1, EXP_NUM_COLS).setValues([[
     date,              // A Date (a real date, not text)
     expense.category,  // B Category
@@ -172,22 +223,51 @@ function addExpenseLocked(data) {
     expense.tag,       // F Tag
     expense.id         // G ID
   ]]);
+  SpreadsheetApp.flush();
+
+  // Step 3: read it back and check it's all there.
+  const written = sheet.getRange(row, 1, 1, EXP_NUM_COLS).getValues()[0];
+  if (!isCompleteRow(written) || String(written[EXP_COL.id - 1]) !== id ||
+      written[EXP_COL.amount - 1] !== expense.amount) {
+    throw new Error('Row ' + row + ' was not saved completely. It will be tried again.');
+  }
+
+  // Looks only: show To pay as a checkbox. This doesn't change its TRUE/FALSE
+  // value (insertCheckboxes would reset it to FALSE). If it fails, the row is
+  // still complete, so just log it.
+  try {
+    sheet.getRange(row, EXP_COL.toPay).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    SpreadsheetApp.flush();
+  } catch (err) {
+    console.warn('Row ' + row + ' saved, but the To pay checkbox could not be added: ' + err.message);
+  }
 
   return expense;
 }
 
 /**
- * Looks for an expense with this ID in column G. Returns it, or null if
- * there isn't one.
+ * Looks for this ID in column G. Returns { row, values } (the row number and
+ * its cells A to G), or null if it isn't there.
  */
-function findExpenseById(sheet, id, tz) {
+function findRowById(sheet, id) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return null;
   const cell = sheet.getRange(2, EXP_COL.id, lastRow - 1, 1)
     .createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
   if (!cell) return null;
-  const row = sheet.getRange(cell.getRow(), 1, 1, EXP_NUM_COLS).getValues()[0];
-  return rowToExpense(row, tz);
+  return { row: cell.getRow(), values: sheet.getRange(cell.getRow(), 1, 1, EXP_NUM_COLS).getValues()[0] };
+}
+
+/**
+ * True if an Expenses row (cells A to G) has everything a saved expense
+ * needs: a real date, a category, an amount and an ID.
+ */
+function isCompleteRow(values) {
+  return values[EXP_COL.date - 1] instanceof Date &&
+    String(values[EXP_COL.category - 1]).trim() !== '' &&
+    typeof values[EXP_COL.amount - 1] === 'number' &&
+    String(values[EXP_COL.id - 1]).trim() !== '';
 }
 
 /**
@@ -196,14 +276,14 @@ function findExpenseById(sheet, id, tz) {
  */
 function parseDate(text) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) throw new Error('Date must look like 2026-11-24, got "' + text + '".');
+  if (!match) throw userError('Date must look like 2026-11-24, got "' + text + '".');
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const date = new Date(year, month - 1, day);
   // Catch impossible dates like 2026-02-31.
   if (date.getMonth() !== month - 1 || date.getDate() !== day) {
-    throw new Error('Not a real date: "' + text + '".');
+    throw userError('Not a real date: "' + text + '".');
   }
   return date;
 }
@@ -242,7 +322,7 @@ function readMonth(month) {
   if (month == null || month === '') month = today.slice(0, 7);
   month = String(month);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-    throw new Error('Month must look like 2026-12, got "' + month + '".');
+    throw userError('Month must look like 2026-12, got "' + month + '".');
   }
   const year = month.slice(0, 4);
 
@@ -395,10 +475,12 @@ function getCategories() {
  * - a row whose ID already appears higher up (e.g. a copied-and-pasted row)
  *   gets a new ID, so no two rows share one
  * Rows with nothing in them are skipped.
+ * Returns the row numbers it gave a new ID (and logs them).
  */
 function fillMissingIds(sheet, idCol) {
+  const filled = [];
   const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return;
+  if (lastRow < 2) return filled;
 
   const numCols = Math.max(idCol, sheet.getLastColumn());
   const rows = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
@@ -413,21 +495,36 @@ function fillMissingIds(sheet, idCol) {
       const newId = Utilities.getUuid();
       sheet.getRange(i + 2, idCol).setValue(newId);
       seen[newId] = true;
+      filled.push(i + 2);
     } else if (id !== '') {
       seen[id] = true;
     }
   });
+
+  if (filled.length > 0) {
+    console.log(sheet.getName() + ': gave a new ID to row(s) ' + filled.join(', '));
+  }
+  return filled;
 }
 
 /**
  * Runs by itself every time you edit the Sheet by hand (a "simple trigger").
  * It isn't run by the script's own writes, and the web app doesn't need it.
  * If you edited the Expenses or Income tab, it fills in missing or
- * duplicate IDs on that tab.
+ * duplicate IDs on that tab. It never writes anything but the ID column.
+ *
+ * It logs which cells were changed by hand (Executions > click the run), so
+ * if a cell changes unexpectedly you can see what the edit was. For a single
+ * cell it also logs the old and new value; for a paste or a delete over
+ * several cells, Google only gives the range.
  */
 function onEdit(e) {
   const sheet = e.range.getSheet();
   const name = sheet.getName();
+  console.log('onEdit: ' + name + '!' + e.range.getA1Notation() + ' changed by hand' +
+    (e.oldValue !== undefined || e.value !== undefined
+      ? ' (old: ' + JSON.stringify(e.oldValue) + ', new: ' + JSON.stringify(e.value) + ')'
+      : ''));
   if (e.range.getLastRow() < 2) return; // only the header row was edited
 
   if (name === EXPENSES_TAB) {
