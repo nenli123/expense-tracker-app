@@ -80,10 +80,13 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 1. Backend: Apps Script that adds an expense and reads this month's expenses. Test it from the browser. Also: recurring bills (rent, subscriptions) added automatically from the Recurring tab.
 2. Log-expense page, running on my laptop. (The passcode check was added to the backend at the start of this milestone.)
 3. Put it online: GitHub repository, GitHub Pages, add to my iPhone home screen.
-4. Dashboard page.
-5. Category page.
+4. Dashboard page. DONE: new look from design-mockup.html, outbox (instant Save), Dashboard, changing months, instant numbers on open, update check and version label.
+5. NEXT: Category page and Expense list (screens 2 and 3 of design-mockup.html). Tapping Food or Wants on the Dashboard opens its Category page; Needs has only one category, so it skips the Category page and opens its Expense list directly.
 6. Extras: edit and delete entries, log income from the app, app icon, nicer design.
 7. Later: when I pay with Apple Pay, an iPhone Shortcuts automation sends the merchant and amount to the app, which asks me for the category and description.
+
+## Polish later
+- Log expense: when the amount is empty, the blinking cursor sits in the middle of the "$0.00" placeholder.
 
 ## Design
 - design-mockup.html is the design source of truth. The app must match its four screens exactly (sizes, spacing, font sizes, weights, light and dark colors) and follow the design rules at the bottom of that file.
