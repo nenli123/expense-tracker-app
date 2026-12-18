@@ -14,11 +14,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=13 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=14 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -55,10 +55,15 @@
 
       <!-- Below the header, this part scrolls if it doesn't fit. -->
       <div class="dash-body">
-        <section id="dash-summary" class="summary even"></section>
-        <div id="dash-cards"></div>
-        <div id="dash-facts"></div>
-        <p id="dash-status" class="message" role="status"></p>
+        <div class="dash-main">
+          <section id="dash-summary" class="summary even"></section>
+          <div id="dash-cards"></div>
+          <div id="dash-facts"></div>
+          <p id="dash-status" class="message" role="status"></p>
+        </div>
+        <!-- The version running on this phone, like "v14" (update.js fills it
+             in). Sits at the very bottom of the screen. -->
+        <p id="app-version" class="app-version"></p>
       </div>
     </section>
 
@@ -153,13 +158,13 @@
     </div>
   </div>
 
-  <script src="config.js?v=13"></script>
-  <script src="api.js?v=13"></script>
-  <script src="common.js?v=13"></script>
-  <script src="outbox.js?v=13"></script>
-  <script src="log.js?v=13"></script>
-  <script src="dashboard.js?v=13"></script>
-  <script src="app.js?v=13"></script>
-  <script src="update.js?v=13"></script>
+  <script src="config.js?v=14"></script>
+  <script src="api.js?v=14"></script>
+  <script src="common.js?v=14"></script>
+  <script src="outbox.js?v=14"></script>
+  <script src="log.js?v=14"></script>
+  <script src="dashboard.js?v=14"></script>
+  <script src="app.js?v=14"></script>
+  <script src="update.js?v=14"></script>
 </body>
 </html>

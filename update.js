@@ -59,6 +59,9 @@ async function checkForUpdate() {
   location.replace('./?v=' + latest + '&r=' + Date.now());
 }
 
+// Show the running version at the bottom of the Dashboard, like "v14".
+el('app-version').textContent = runningVersion() === null ? '' : 'v' + runningVersion();
+
 // When the app opens, and whenever you come back to it.
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') checkForUpdate();
