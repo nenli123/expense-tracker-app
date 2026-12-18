@@ -147,8 +147,7 @@ el('passcode-form').addEventListener('submit', function (event) {
   outboxSendNow(); // anything that was waiting for the passcode
 });
 
-// + on the Dashboard: open Log expense. Done inside the tap itself, so the
-// number keypad can open straight away.
+// + on the Dashboard: open Log expense (without opening the keyboard).
 el('dash-plus').addEventListener('click', function () {
   showView('log');
   openLog();

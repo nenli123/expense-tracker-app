@@ -439,9 +439,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 <h3>Screen 4: Log expense</h3>
 <ul>
-  <li>A typical log is: type the amount, tap a category, tap Save.</li>
+  <li>A typical log is: tap the amount and type it, tap a category, tap Save.</li>
   <li>The house icon on the left goes to the Dashboard.</li>
-  <li>The amount is the big number in the center, and the number keypad should open right away. On iPhone the keyboard only opens from a tap, so this works when the screen opens inside the same tap on the + button (for example, as a view within the same page rather than a new page load). If that isn't possible, tapping the amount opens it.</li>
+  <li>The amount is the big number in the center.</li>
+  <li>The keyboard never opens by itself: not when the page opens, and not when you tap a category. It appears only when you tap the amount (number keypad), Description or Tag. Tapping a category closes it if it's open, so Save isn't hidden behind it.</li>
   <li>Expense | Refund switch: Refund saves a negative amount, like the current Refund checkbox.</li>
   <li>Category grid: 2 columns, 8 buttons in this order. The selected one turns green with a check. Opening the page from a Category page or Expense list pre-selects that category.</li>
   <li>Details card: Description, Date (shows "Today", tap to change), Tag, and the "I still owe someone" switch. These replace the current page's "More" section and save to the same columns.</li>

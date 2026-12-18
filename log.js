@@ -34,12 +34,11 @@ function showMessage(text) {
 // ----- Opening and closing -----
 
 /**
- * Opens the page. Called inside the tap on +, so focusing the amount opens
- * the number keypad straight away on iPhone.
+ * Opens the page. The keyboard doesn't open by itself: it appears only when
+ * you tap the amount, Description or Tag.
  */
 function openLog() {
   showMessage('');
-  el('amount').focus();
 }
 
 // The house icon: throw away anything half-typed and go to the Dashboard.
@@ -171,13 +170,9 @@ function selectCategory(name) {
   markSelected();
   saveDraft();
   showMessage('');
-  // No amount yet: open the number keypad. Otherwise close the keypad,
-  // so the Save button isn't hidden behind it.
-  if (parseAmount(el('amount').value) === null) {
-    el('amount').focus();
-  } else {
-    el('amount').blur();
-  }
+  // Picking a category never opens the keyboard. If it's open, close it, so
+  // the Save button isn't hidden behind it.
+  document.activeElement.blur();
 }
 
 
@@ -264,8 +259,7 @@ function saveExpense(event) {
   }
   const amount = parseAmount(el('amount').value);
   if (amount === null) {
-    showMessage('Type an amount, like 12.34.');
-    el('amount').focus();
+    showMessage('Type an amount, like 12.34.'); // (no keyboard: tap the amount to type it)
     return;
   }
 
@@ -283,7 +277,7 @@ function saveExpense(event) {
   outboxAdd(expense);
   lastSavedAt = Date.now();
 
-  // Stay on this page, cleared and ready for the next expense. The keypad
+  // Stay on this page, cleared and ready for the next expense. The keyboard
   // closes so you can see "Saved ✓"; tap the amount to type the next one.
   document.activeElement.blur();
   showMessage('');
