@@ -74,6 +74,7 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 - The public repository has a fresh history. An older private repository is kept as a backup and is never made public.
 - Because the repository is public, nothing private goes in the code: no passcode, no personal data.
 - Cache-busting: every HTML page links its CSS and JS files with a version number, like style.css?v=2. All files share one number. Whenever any .css or .js file changes, bump the number by 1 on every link in every HTML page, so my iPhone loads the new files right away.
+- Update check (update.js): GitHub Pages lets the phone reuse its saved index.html for 10 minutes. So when the app opens or I come back to it, it downloads index.html fresh, compares the ?v= number on style.css with the running one, and if GitHub's is newer reloads at a new address (./?v=N&r=time). It never reloads while I'm typing an expense, and at most once every 2 minutes so it can't loop. It relies on the ?v= bump above.
 
 ## Roadmap (build in this order, one milestone at a time)
 1. Backend: Apps Script that adds an expense and reads this month's expenses. Test it from the browser. Also: recurring bills (rent, subscriptions) added automatically from the Recurring tab.
