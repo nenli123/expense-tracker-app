@@ -183,6 +183,16 @@ input.switch:checked::after{transform:translateX(18px)}
 .message{margin:0;font-size:15px;color:var(--text-2);text-align:center}
 .message.error{color:var(--red)}
 
+/* Month arrows: buttons that look like the mockup's icons. The padding makes
+   them easier to tap; the matching negative margin keeps the layout the same. */
+.month button{display:flex;padding:10px;margin:-10px}
+/* Swiping sideways on the Dashboard changes the month, so the browser
+   shouldn't use sideways moves itself. Up and down still scrolls. */
+#dashboard-view{touch-action:pan-y}
+
+/* "Today": under the header, only for a month in another year. */
+.today-button{flex:none;align-self:center;margin:0 0 4px;padding:5px 14px;border-radius:14px;background:var(--fill);font-size:14px;color:var(--text)}
+
 /* Dashboard: below the header, this part scrolls if it doesn't fit (the
    page itself never scrolls). */
 .dash-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px}

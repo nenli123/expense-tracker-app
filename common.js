@@ -52,6 +52,55 @@ function monthName(month) {
   return dateFromText(month + '-01').toLocaleDateString('en-US', { month: 'long' });
 }
 
+// This month as '2026-12'.
+function currentMonth() {
+  return todayText().slice(0, 7);
+}
+
+// Moves a month forward or back: shiftMonth('2026-12', 1) -> '2027-01',
+// shiftMonth('2027-01', -1) -> '2026-12'.
+function shiftMonth(month, step) {
+  const parts = month.split('-').map(Number);
+  const total = parts[0] * 12 + (parts[1] - 1) + step; // months since year 0
+  const year = Math.floor(total / 12);
+  return year + '-' + String(total - year * 12 + 1).padStart(2, '0');
+}
+
+/**
+ * Calls onLeft() or onRight() when you swipe sideways across the element
+ * with one finger. Up-and-down movement is left alone, so the page still
+ * scrolls, and a slow drag or a mostly-vertical one doesn't count.
+ */
+function onSwipe(element, onLeft, onRight) {
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let tracking = false;
+
+  element.addEventListener('touchstart', function (event) {
+    tracking = event.touches.length === 1;
+    if (!tracking) return;
+    startX = event.touches[0].clientX;
+    startY = event.touches[0].clientY;
+    startTime = Date.now();
+  }, { passive: true });
+
+  element.addEventListener('touchend', function (event) {
+    if (!tracking) return;
+    tracking = false;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (Date.now() - startTime > 800) return;      // too slow: a drag, not a swipe
+    if (Math.abs(dx) < 60) return;                 // too short
+    if (Math.abs(dx) < 2 * Math.abs(dy)) return;   // more up-and-down than sideways
+    if (dx < 0) onLeft();
+    else onRight();
+  });
+
+  element.addEventListener('touchcancel', function () { tracking = false; });
+}
+
 // Makes text from the Sheet safe to put inside HTML, so a name like
 // "<b>Fun</b>" shows as typed instead of turning into bold text.
 function escapeHtml(text) {

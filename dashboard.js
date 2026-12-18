@@ -184,7 +184,7 @@ function cardHtml(card) {
     '</div>';
 }
 
-// "$1,800 · autopaid Dec 1", "$1,800 · due Jan 1" or "Nothing yet this month".
+// "$1,800 · autopaid Dec 1", "$1,800 · due Jan 1" or "Nothing logged".
 function rentText(rent) {
   if (rent.spentList.length > 0) {
     const latest = rent.spentList.reduce(function (a, b) { return a.date > b.date ? a : b; });
@@ -194,14 +194,19 @@ function rentText(rent) {
   if (rent.upcomingList.length > 0) {
     return formatWholeMoney(sumAmounts(rent.upcomingList)) + ' · due ' + shortDate(rent.upcomingList[0].date);
   }
-  return 'Nothing yet this month';
+  return 'Nothing logged';
 }
 
 /**
- * Draws the Dashboard. data is null while the first answer is loading.
+ * Draws the Dashboard for a month ('2026-12'). data is that month's answer
+ * from the Sheet, or null while it's loading.
  */
-function renderDashboard(data, pending) {
-  el('dash-month').textContent = monthName(data ? data.month : todayText().slice(0, 7));
+function renderDashboard(month, data, pending) {
+  // "December" this year; "March 2027" in another year, with a Today button.
+  const otherYear = month.slice(0, 4) !== currentMonth().slice(0, 4);
+  el('dash-month').textContent = monthName(month) + (otherYear ? ' ' + month.slice(0, 4) : '');
+  el('dash-today').hidden = !otherYear;
+
   if (!data) {
     el('dash-summary').innerHTML = '';
     el('dash-cards').innerHTML = '';
