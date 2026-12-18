@@ -9,6 +9,10 @@
 const CATEGORIES_KEY = 'expenseTracker.categories';
 // Coming back after this long resets the Dashboard to the current month.
 const BACK_TO_THIS_MONTH_MS = 30 * 60 * 1000; // 30 minutes
+// The Sheet's last answer for the current month is kept in this browser, so
+// opening the app shows those numbers straight away instead of "Loading…".
+// They're updated as soon as the Sheet answers again.
+const LAST_ANSWER_KEY = 'expenseTracker.lastAnswer';
 
 let shownMonth = currentMonth(); // the month on the Dashboard, like '2026-12'
 const monthCache = {};  // each month's last answer from the Sheet, by month
@@ -101,6 +105,7 @@ async function loadMonth(month) {
     // Expenses sent before this read started are in this answer.
     result.loadedAt = startedAt;
     monthCache[month] = result;
+    if (month === currentMonth()) localStorage.setItem(LAST_ANSWER_KEY, JSON.stringify(result));
     localStorage.setItem(CATEGORIES_KEY, JSON.stringify(result.categories));
     setLogCategories(result.categories);
     if (month === shownMonth) {
@@ -111,6 +116,7 @@ async function loadMonth(month) {
     if (loadNumbers[month] !== myNumber) return;
     if (err.badPasscode) {
       localStorage.removeItem(CATEGORIES_KEY);
+      localStorage.removeItem(LAST_ANSWER_KEY);
       showPasscode('Wrong passcode. Try again.');
       return;
     }
@@ -201,10 +207,19 @@ document.addEventListener('visibilitychange', function () {
 // otherwise the Dashboard, on the current month.
 setLogCategories(JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]'));
 
+// The numbers from last time, if they're for this month (on the 1st of a
+// new month they aren't, so it says "Loading…" instead).
+try {
+  const lastAnswer = JSON.parse(localStorage.getItem(LAST_ANSWER_KEY) || 'null');
+  if (lastAnswer && lastAnswer.month === currentMonth()) monthCache[lastAnswer.month] = lastAnswer;
+} catch (err) {
+  localStorage.removeItem(LAST_ANSWER_KEY);
+}
+
 if (!getPasscode()) {
   showPasscode();
 } else {
-  setStatus('Loading…');
+  setStatus(monthCache[shownMonth] ? '' : 'Loading…');
   if (restoreDraft()) showView('log');
   else showDashboard();
   loadMonth();
