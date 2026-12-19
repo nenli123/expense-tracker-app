@@ -371,9 +371,15 @@ el('amount').addEventListener('input', onAmountInput);
 // Typing in any box (or flipping the switch) updates the draft.
 el('expense-form').addEventListener('input', saveDraft);
 el('expense-form').addEventListener('change', saveDraft);
-// The trash icon on Edit expense: deleting comes in step 4.
+// The trash icon on Edit expense: delete it (no pop-up), and go back to the
+// list, where it's already gone. A bar at the bottom offers Undo for 5
+// seconds; only then is the delete sent (outbox.js). Anything changed on the
+// form is ignored: it's the expense as it was that gets deleted.
 el('log-delete').addEventListener('click', function () {
-  showMessage('Deleting comes in step 4.');
+  if (!editing) return;
+  outboxDeleteExpense(editing.id, expenseValues(editing));
+  leaveLog();
+  if (logOnEditDone) logOnEditDone();
 });
 el('date').addEventListener('change', onDateChange);
 el('date').addEventListener('input', onDateChange);

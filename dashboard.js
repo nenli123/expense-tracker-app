@@ -43,20 +43,20 @@ function monthlyCategoriesIn(categories, group) {
 /**
  * What the changes on this phone do, put together.
  * pending: the changes the Sheet's answer may not have yet, in the order
- *   they were made (app.js, changesOnPhone). Each is { type: 'add' or 'edit',
- *   id (the expense's ID), expense (its values now), before (an edit: its
- *   values when you opened it) }.
+ *   they were made (app.js, changesOnPhone). Each is { type: 'add', 'edit'
+ *   or 'delete', id (the expense's ID), expense (its values now), before (an
+ *   edit or delete: its values when you opened it) }.
  * Returns { latest, before }, both by expense ID:
- * - latest: each expense as it is now on this phone
- * - before: for an edited expense the Sheet already had, how it was before
- *   the first of these changes
+ * - latest: each expense as it is now on this phone (null if deleted)
+ * - before: for an edited or deleted expense the Sheet already had, how it
+ *   was before the first of these changes
  */
 function pendingChanges(pending) {
   const latest = {};
   const before = {};
   pending.forEach(function (p) {
-    if (p.type === 'edit' && !(p.id in latest)) before[p.id] = p.before;
-    latest[p.id] = Object.assign({}, p.expense, { id: p.id });
+    if (p.type !== 'add' && !(p.id in latest)) before[p.id] = p.before;
+    latest[p.id] = p.type === 'delete' ? null : Object.assign({}, p.expense, { id: p.id });
   });
   return { latest: latest, before: before };
 }
@@ -64,12 +64,13 @@ function pendingChanges(pending) {
 /**
  * Every expense dated in the answer's month: the Sheet's, with the changes
  * on this phone put in. An edited expense takes the place of the Sheet's
- * version (or leaves this month, if its date moved); a new one is added.
+ * version (or leaves this month, if its date moved); a deleted one is left
+ * out; a new one is added.
  * Newest first; on the same day, the one added last comes first.
  */
 function expensesForMonth(data, pending) {
   const latest = pendingChanges(pending).latest;
-  const inMonth = function (e) { return e.date.slice(0, 7) === data.month; };
+  const inMonth = function (e) { return !!e && e.date.slice(0, 7) === data.month; };
   const list = [];
   const done = {};
   data.expenses.forEach(function (e) {
@@ -96,7 +97,8 @@ function expensesForMonth(data, pending) {
 /**
  * The year's travel spending: the Sheet's total, with the changes on this
  * phone put in. For each changed expense, take away the version the Sheet
- * counted (if it was travel that year), then add the version now.
+ * counted (if it was travel that year), then add the version now (none if
+ * it was deleted).
  */
 function travelSpentWith(data, pending) {
   const travelNames = data.categories

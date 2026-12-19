@@ -21,10 +21,12 @@ function forgetPasscode() {
 }
 
 // An error caused by the connection, not by what was sent. Trying again later
-// may work, so it has canRetry = true.
-function connectionError(message) {
+// may work, so it has canRetry = true. offline = true when the phone couldn't
+// reach the internet at all (not just a slow or odd answer).
+function connectionError(message, offline) {
   const error = new Error(message);
   error.canRetry = true;
+  if (offline) error.offline = true;
   return error;
 }
 
@@ -34,7 +36,7 @@ function connectionError(message) {
  * Throws an Error with a plain message if anything goes wrong:
  * - err.badPasscode = true: the passcode was wrong (and has been forgotten)
  * - err.canRetry = true: a connection problem or a passing problem on Google's
- *   side; trying again later may work
+ *   side; trying again later may work (err.offline = true: no internet at all)
  * - neither: the backend said no (for example, an unknown category)
  */
 async function callBackend(action, data) {
@@ -52,9 +54,9 @@ async function callBackend(action, data) {
       // Google accepts from another website without an extra permission check.
       response = await fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(body), signal: controller.signal });
     } catch (err) {
-      throw connectionError(controller.signal.aborted
-        ? 'The server took too long to answer.'
-        : 'Could not reach the server. Check your internet connection.');
+      throw controller.signal.aborted
+        ? connectionError('The server took too long to answer.')
+        : connectionError('Could not reach the server. Check your internet connection.', true);
     }
 
     try {

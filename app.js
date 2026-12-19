@@ -27,6 +27,8 @@ const loadNumbers = {}; // counts loads per month, so an older, slower answer ca
 const loadingNow = {};  // months being read from the Sheet right now
 let justSent = [];      // changes that reached the Sheet recently: { change, sentAt }
 let loadAgainTimer = null;
+let reloadTimer = null; // reads the month again after a connection problem
+const RELOAD_AFTER_MS = 30 * 1000;
 let hiddenAt = 0;       // when you last left the app
 
 
@@ -192,9 +194,10 @@ function saveMonthOnPhone(answer) {
  * Changes a month's answer from the Sheet may not include yet, oldest first
  * (dashboard.js puts them in: see pendingChanges): ones that reached the
  * Sheet after that answer was read, then everything still in the outbox.
- * An edit the Sheet said no to (say, its expense was deleted in the browser)
- * is left out, so the pages show the Sheet's version; it waits in the outbox
- * list, marked "needs attention".
+ * An edit or delete the Sheet said no to (say, its expense was deleted in
+ * the browser) is left out, so the pages show the Sheet's version; it waits
+ * in the outbox list, marked "needs attention". A delete still in its 5
+ * seconds of Undo counts: the expense disappears at once.
  */
 function changesOnPhone(data) {
   const readAt = data ? data.loadedAt : 0;
@@ -202,7 +205,7 @@ function changesOnPhone(data) {
     .filter(function (s) { return s.sentAt >= readAt; })
     .map(function (s) { return s.change; });
   const waiting = outboxItems()
-    .filter(function (item) { return !(item.problem && itemType(item) === 'edit'); })
+    .filter(function (item) { return !(item.problem && itemType(item) !== 'add'); })
     .map(outboxChange);
   // Each change once, even if it's briefly in both lists.
   const seen = {};
@@ -244,6 +247,9 @@ async function loadMonth(month) {
     saveMonthOnPhone(result);
     localStorage.setItem(CATEGORIES_KEY, JSON.stringify(result.categories));
     setLogCategories(result.categories);
+    // The Sheet answered, so the connection is fine again.
+    clearTimeout(reloadTimer);
+    setConnectionNote(null);
     if (month === shownMonth) {
       setStatus('');
       drawPage();
@@ -258,12 +264,31 @@ async function loadMonth(month) {
       showPasscode('Wrong passcode. Try again.');
       return;
     }
-    if (month === shownMonth) {
+    if (month !== shownMonth) return;
+    if (err.canRetry) {
+      // No internet, or the Sheet not answering for a moment: not a real
+      // error. A quiet grey line under the header says so (outbox.js), and
+      // the month is read again by itself (see reloadWhenBack).
+      setStatus('');
+      setConnectionNote({
+        reason: err.offline ? 'Offline' : 'Sheet not answering',
+        detail: monthCache[month] ? 'showing saved numbers' : "this month isn't saved on the phone"
+      });
+      reloadWhenBack();
+    } else {
+      // A real error (the Sheet said no): red, at the bottom of the page.
       setStatus(monthCache[month]
         ? "Couldn't update the numbers: " + err.message
         : err.message, true);
     }
   }
+}
+
+// Reads the shown month again in 30 seconds. The phone getting its
+// internet back does it straight away too (see Start).
+function reloadWhenBack() {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(function () { loadMonth(shownMonth); }, RELOAD_AFTER_MS);
 }
 
 // The line at the bottom of each page: "Loading…" or a problem.
@@ -333,6 +358,10 @@ el('list-items').addEventListener('click', function (event) {
   const row = event.target.closest('[data-id]');
   if (row) openEditPage(row.dataset.id);
 });
+
+// The phone got its internet back: read the shown month again, which also
+// clears the "Offline" line. (The outbox sends by itself too.)
+window.addEventListener('online', function () { loadMonth(shownMonth); });
 
 // The house icon on Log expense: back to the Dashboard.
 logOnClose = showDashboard;
