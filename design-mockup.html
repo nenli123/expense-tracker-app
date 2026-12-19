@@ -22,16 +22,18 @@
   --text-2:#6E6E73;        /* secondary text: "Used ...", dates, labels, chevrons */
   --line:rgba(0,0,0,.09);  /* thin dividers between rows, empty part of bars */
   --line-strong:rgba(0,0,0,.18); /* card borders, + button, empty part of rings */
-  --fill:#EFEFF1;          /* Expense | Refund switch track */
-  --seg-on:#FFFFFF;        /* selected half of Expense | Refund */
+  --fill:#EFEFF1;          /* light grey fill: Today button, the line under the header, a switch track */
+  --seg-on:#FFFFFF;        /* selected half of a two-way switch (Expense | Income, later) */
   --knob:#FFFFFF;          /* toggle switch knob */
   --green:#639922;         /* spent, Save button */
   --green-light:#C0DD97;   /* upcoming (recurring bills not yet added) */
-  --amber:#BA7517;         /* 90% to 100% used */
-  --red:#E24B4A;           /* over budget */
+  --amber:#BA7517;         /* 90% to 100% used; "not in the Sheet yet" line */
+  --red:#E24B4A;           /* over budget; real errors; the trash icon */
   --sel-bg:#EAF3DE;        /* selected category button */
   --sel-text:#3B6D11;
   --sel-line:#97C459;
+  --undo-bg:#3A3A3C;       /* Undo bar: dark grey in both modes, white text */
+  --undo-green:#97C459;    /* "Undo" on the dark grey bar */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -41,6 +43,7 @@
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
+    --undo-bg:#2C2C2E;
   }
 }
 /* Same dark colors, used by the preview buttons at the top of this file */
@@ -49,6 +52,7 @@
   --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
   --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
   --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
+  --undo-bg:#2C2C2E;
 }
 
 *{box-sizing:border-box}
@@ -123,7 +127,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .exp-date .icon{font-size:13px;vertical-align:-2px}
 .exp-amt{font-size:16px}
 .exp.upcoming{color:var(--text-2)}       /* "Coming up" rows are lighter */
-.exp.refund .exp-amt{color:var(--green)} /* refunds: green, shown as -$12.00 */
+.exp.refund .exp-amt{color:var(--green)} /* old negative rows (refunds): green, shown as −$12.00 */
 .exp.last{border-bottom:none}
 /* Pinned to the bottom; only the list above it scrolls */
 .total{position:absolute;left:20px;right:20px;bottom:30px;background:var(--bg);border-top:.5px solid var(--line-strong);padding:12px 0 6px;display:flex;justify-content:space-between;align-items:baseline}
@@ -136,6 +140,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .log-body{height:720px;display:flex;flex-direction:column;justify-content:space-evenly}
 .amount-block{text-align:center}
 .amount{font-size:52px;font-weight:500;line-height:1.1}
+/* Two-way switch under the amount. Not drawn now (Refund was dropped); it
+   comes back as Expense | Income. */
 .segment{display:inline-flex;margin-top:12px;background:var(--fill);border-radius:10px;padding:3px}
 .segment span{font-size:14px;padding:5px 16px;border-radius:8px;color:var(--text-2)}
 .segment .on{background:var(--seg-on);border:.5px solid var(--line-strong);color:var(--text)}
@@ -346,7 +352,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <div class="log-body">
       <div class="amount-block">
         <div class="amount">$18.50</div>
-        <div class="segment"><span class="on">Expense</span><span>Refund</span></div>
       </div>
 
       <div>
@@ -434,8 +439,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The header and summary stay fixed. Only the list scrolls, and "Total spent" stays pinned at the bottom.</li>
   <li>"Coming up": recurring bills still due this month, soonest first, in lighter text, with their total beside the heading.</li>
   <li>"Spent": everything already logged, newest first. "Total spent" counts only these, not Coming up.</li>
-  <li>Recurring rows show a small repeat icon after the date. Refunds show in green with a minus sign.</li>
-  <li>Later (milestone 6): tapping a row opens it to edit or delete.</li>
+  <li>Recurring rows show a small repeat icon after the date. An old row with a negative amount (a refund, from before Refund was dropped) shows in green with a minus sign.</li>
+  <li>Tapping a "Spent" row opens it on Edit expense (below); pressing it shades the row lightly. "Coming up" rows aren't in the Sheet yet, so they can't be tapped.</li>
 </ul>
 
 <h3>Screen 4: Log expense</h3>
@@ -444,11 +449,37 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The house icon on the left goes to the Dashboard.</li>
   <li>The amount is the big number in the center.</li>
   <li>The keyboard never opens by itself: not when the page opens, and not when you tap a category. It appears only when you tap the amount (number keypad), Description or Tag. Tapping a category closes it if it's open, so Save isn't hidden behind it.</li>
-  <li>Expense | Refund switch: Refund saves a negative amount, like the current Refund checkbox.</li>
+  <li>No switch under the amount: Refund was dropped (a mistake is fixed by editing or deleting the expense). Later, when income can be logged, a switch comes back there as Expense | Income, using the <code>.segment</code> styles.</li>
   <li>Category grid: 2 columns, 8 buttons in this order. The selected one turns green with a check. Nothing is selected when the page opens, from any page.</li>
   <li>Details card: Description, Date (shows "Today", tap to change), Tag, and the "I still owe someone" switch. These replace the current page's "More" section and save to the same columns.</li>
   <li>The Save button shows the amount ("Save $18.50").</li>
   <li>The four blocks (amount, category, details, Save) are spread so every gap between them is equal, on any iPhone size.</li>
+</ul>
+
+<h3>Edit expense (screen 4, changed)</h3>
+<ul>
+  <li>The same page as Log expense, opened from a "Spent" row with everything filled in: amount, category, description, date, tag and "I still owe someone".</li>
+  <li>Differences from screen 4: the title is "Edit expense"; the right slot of the header has a trash icon (22 pt, red); the button says "Save changes" (not the amount).</li>
+  <li>An old row with a negative amount shows its amount as "−$12.00" in green, and stays negative when saved.</li>
+  <li>Save changes and the trash icon both go straight back to the list the row came from, with the numbers already updated. The house icon goes to the Dashboard and the edge swipe back to the list; both drop the changes.</li>
+  <li>Deleting asks nothing first (no pop-ups anywhere in the app). The Undo bar (below) offers to take it back.</li>
+</ul>
+
+<h3>Undo bar</h3>
+<ul>
+  <li>After a delete: "Deleted "Lunch"" on the left and "Undo" on the right, for 5 seconds. Also "Change discarded · Undo" in the outbox list.</li>
+  <li>Fixed at the bottom of the screen, over every page and the outbox list: 20 pt from the left and right edges, 16 pt above the home bar, 48 pt tall, corners 14 pt, 16 pt padding left and right.</li>
+  <li>The same in both modes: a dark grey bar (<code>--undo-bg</code>: #3A3A3C in light mode, #2C2C2E in dark mode, a little lighter than the page) with white 15 pt text and a green "Undo" (<code>--undo-green</code>, #97C459, weight 500). In dark mode it has a thin border like the cards (.5 pt, <code>--line-strong</code>).</li>
+  <li>A long name ends in "…"; "Undo" never wraps.</li>
+</ul>
+
+<h3>The line under the header</h3>
+<ul>
+  <li>A small pill under the header (14 pt text, <code>--fill</code> background, corners 14 pt), shown only when needed. One line at most; a long one ends in "…".</li>
+  <li>Something not in the Sheet yet: amber, "2 expenses not in the Sheet yet ›" (or "changes"). Red if the Sheet said no to one: "1 change needs attention ›". Tapping it opens the outbox list.</li>
+  <li>No connection (or the Sheet not answering): quiet and grey, "Offline · showing saved numbers". Not tappable, and not shown on Log expense (it has no numbers). It goes away by itself when the Sheet answers again.</li>
+  <li>Both at once: one line, in the outbox's color: "Offline · 2 expenses not in the Sheet yet ›".</li>
+  <li>Red text in the page itself is only for real errors (the Sheet said no), never for a lost connection.</li>
 </ul>
 
 <h3>Later, don't build yet</h3>
