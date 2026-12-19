@@ -232,18 +232,41 @@ function addExpenseLocked(data) {
     throw new Error('Row ' + row + ' was not saved completely. It will be tried again.');
   }
 
-  // Looks only: show To pay as a checkbox. This doesn't change its TRUE/FALSE
-  // value (insertCheckboxes would reset it to FALSE). If it fails, the row is
+  // Looks only: the right cell rules on the new row. If it fails, the row is
   // still complete, so just log it.
   try {
-    sheet.getRange(row, EXP_COL.toPay).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireCheckbox().build());
-    SpreadsheetApp.flush();
+    setRowRules(sheet, row);
   } catch (err) {
-    console.warn('Row ' + row + ' saved, but the To pay checkbox could not be added: ' + err.message);
+    console.warn('Row ' + row + ' saved, but its cell rules could not be set: ' + err.message);
   }
 
   return expense;
+}
+
+/**
+ * Makes sure a row's cell rules (Data > Data validation) are the right ones:
+ * - E To pay: a checkbox. This doesn't change its TRUE/FALSE value
+ *   (insertCheckboxes would reset it to FALSE).
+ * - C Description, D Amount, F Tag, G ID: no rule at all. A stray rule there
+ *   (like the Category dropdown on Description) is removed, and logged first,
+ *   so Executions shows where one turned up.
+ * - A Date and B Category are left as the Sheet has them (their rules cover
+ *   the whole column: a valid date, and the Category dropdown).
+ */
+function setRowRules(sheet, row) {
+  const noRuleColumns = [EXP_COL.description, EXP_COL.amount, EXP_COL.tag, EXP_COL.id];
+  noRuleColumns.forEach(function (col) {
+    const cell = sheet.getRange(row, col);
+    const rule = cell.getDataValidation();
+    if (rule) {
+      console.warn('Row ' + row + ' column ' + cell.getA1Notation().replace(/\d+/, '') +
+        ' had a cell rule (' + rule.getCriteriaType() + '). Removed it.');
+      cell.clearDataValidations();
+    }
+  });
+  sheet.getRange(row, EXP_COL.toPay).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  SpreadsheetApp.flush();
 }
 
 /**
