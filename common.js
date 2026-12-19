@@ -67,9 +67,10 @@ function shiftMonth(month, step) {
 }
 
 // A swipe that starts this close to the left edge of the screen means "go
-// back" instead of "change month". It's the empty margin left of the
-// content (the pages have 20 pt of padding), like the back swipe in iPhone apps.
-const EDGE_WIDTH = 24;
+// back" instead of "change month", like the back swipe in iPhone apps. It's
+// the empty margin left of the content (20 pt) plus a little of the content,
+// so it's easy to hit with a thumb.
+const EDGE_WIDTH = 36;
 
 /**
  * Watches for one-finger swipes sideways across the element:
