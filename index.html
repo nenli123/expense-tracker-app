@@ -14,11 +14,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=15 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=17 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -35,35 +35,62 @@
   <div class="app">
 
     <!-- ===== Dashboard (screen 1) ===== -->
+    <!-- Every page with a month uses the same classes for its header, so
+         app.js can wire them all up at once: month-prev, month-name,
+         month-next, today-button, open-log (+), go-home (house icon). -->
     <section id="dashboard-view" class="content view" hidden>
       <header class="header">
         <span></span>
         <!-- ‹ month › : the arrows (or swiping sideways) change the month. -->
         <div class="month">
-          <button type="button" id="dash-prev" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
-          <span id="dash-month" aria-live="polite"></span>
-          <button type="button" id="dash-next" aria-label="Next month"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button type="button" class="month-prev" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <span class="month-name" aria-live="polite"></span>
+          <button type="button" class="month-next" aria-label="Next month"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
         </div>
-        <button type="button" id="dash-plus" class="plus" aria-label="Log expense"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button type="button" class="plus open-log" aria-label="Log expense"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
       </header>
 
       <!-- Shown only for a month in another year: jumps back to this month. -->
-      <button type="button" id="dash-today" class="today-button" hidden>Today</button>
+      <button type="button" class="today-button" hidden>Today</button>
 
       <!-- Shown only when an expense hasn't reached the Sheet (outbox.js). -->
       <button type="button" class="outbox-line" hidden></button>
 
       <!-- Below the header, this part scrolls if it doesn't fit. -->
-      <div class="dash-body">
+      <div class="dash-body page-body">
         <div class="dash-main">
           <section id="dash-summary" class="summary even"></section>
           <div id="dash-cards"></div>
           <div id="dash-facts"></div>
-          <p id="dash-status" class="message" role="status"></p>
+          <p class="message page-status" role="status"></p>
         </div>
         <!-- The version running on this phone, like "v14" (update.js fills it
              in). Sits at the very bottom of the screen. -->
         <p id="app-version" class="app-version"></p>
+      </div>
+    </section>
+
+    <!-- ===== Category page (screen 2): one group, like Food ===== -->
+    <section id="category-view" class="content view" hidden>
+      <header class="header">
+        <button type="button" class="home go-home" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></button>
+        <div class="month">
+          <button type="button" class="month-prev" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <span class="month-name" aria-live="polite"></span>
+          <button type="button" class="month-next" aria-label="Next month"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+        <button type="button" class="plus open-log" aria-label="Log expense"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </header>
+
+      <button type="button" class="today-button" hidden>Today</button>
+      <button type="button" class="outbox-line" hidden></button>
+
+      <div class="page-body">
+        <section id="cat-summary" class="summary"></section>
+        <div id="cat-cards"></div>
+        <div id="cat-recent-label" class="list-label"></div>
+        <div id="cat-recent"></div>
+        <p class="message page-status" role="status"></p>
       </div>
     </section>
 
@@ -158,13 +185,14 @@
     </div>
   </div>
 
-  <script src="config.js?v=15"></script>
-  <script src="api.js?v=15"></script>
-  <script src="common.js?v=15"></script>
-  <script src="outbox.js?v=15"></script>
-  <script src="log.js?v=15"></script>
-  <script src="dashboard.js?v=15"></script>
-  <script src="app.js?v=15"></script>
-  <script src="update.js?v=15"></script>
+  <script src="config.js?v=17"></script>
+  <script src="api.js?v=17"></script>
+  <script src="common.js?v=17"></script>
+  <script src="outbox.js?v=17"></script>
+  <script src="log.js?v=17"></script>
+  <script src="dashboard.js?v=17"></script>
+  <script src="category.js?v=17"></script>
+  <script src="app.js?v=17"></script>
+  <script src="update.js?v=17"></script>
 </body>
 </html>

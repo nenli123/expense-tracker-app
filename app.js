@@ -1,20 +1,25 @@
 // Starts the app: which page (view) shows, the passcode, which month the
-// Dashboard shows, and loading months from the Sheet.
+// pages show, and loading months from the Sheet.
 //
-// The pages are in index.html: dashboard-view, log-view and passcode-view.
-// Only one shows at a time.
+// The pages are in index.html: dashboard-view, category-view, log-view and
+// passcode-view. Only one shows at a time.
 
 // The categories are remembered in this browser, so Log expense can show
 // them even before the Sheet answers (or with no internet).
 const CATEGORIES_KEY = 'expenseTracker.categories';
-// Coming back after this long resets the Dashboard to the current month.
+// Coming back after this long resets the pages to the current month.
 const BACK_TO_THIS_MONTH_MS = 30 * 60 * 1000; // 30 minutes
-// The Sheet's last answer for the current month is kept in this browser, so
-// opening the app shows those numbers straight away instead of "Loading…".
-// They're updated as soon as the Sheet answers again.
-const LAST_ANSWER_KEY = 'expenseTracker.lastAnswer';
+// The Sheet's last answers for this month, last month and next month are
+// kept in this browser, so opening the app shows those numbers straight away
+// (and swiping to the month before or after is instant too). They're updated
+// as soon as the Sheet answers again.
+const SAVED_MONTHS_KEY = 'expenseTracker.savedMonths';
+const OLD_LAST_ANSWER_KEY = 'expenseTracker.lastAnswer'; // before v16: this month only
 
-let shownMonth = currentMonth(); // the month on the Dashboard, like '2026-12'
+let shownMonth = currentMonth(); // the month the pages show, like '2026-12'
+// The page under Log expense and the passcode: the Dashboard, or a Category
+// page for one group, like { name: 'category', group: 'Food' }.
+let page = { name: 'dashboard' };
 const monthCache = {};  // each month's last answer from the Sheet, by month
 const loadNumbers = {}; // counts loads per month, so an older, slower answer can't replace a newer one
 const loadingNow = {};  // months being read from the Sheet right now
@@ -26,7 +31,7 @@ let hiddenAt = 0;       // when you last left the app
 // ----- Pages -----
 
 function showView(name) {
-  ['dashboard', 'log', 'passcode'].forEach(function (v) {
+  ['dashboard', 'category', 'log', 'passcode'].forEach(function (v) {
     el(v + '-view').hidden = v !== name;
   });
 }
@@ -39,9 +44,33 @@ function showPasscode(errorText) {
   el('passcode').focus();
 }
 
+// Shows a page (the Dashboard or a Category page) for the shown month.
+function showPage(newPage) {
+  page = newPage;
+  showView(page.name);
+  drawPage();
+  el(page.name + '-view').querySelector('.page-body').scrollTop = 0; // start at the top
+}
+
 function showDashboard() {
-  showView('dashboard');
-  drawDashboard();
+  showPage({ name: 'dashboard' });
+}
+
+// Tapping a group on the Dashboard. A group with several categories opens
+// its Category page. (A group with just one, like Needs, will open that
+// category's Expense list directly: that's the next step.)
+function openGroup(group) {
+  const data = monthCache[shownMonth];
+  if (!data) return;
+  if (monthlyCategoriesIn(data.categories, group).length > 1) {
+    showPage({ name: 'category', group: group });
+  }
+}
+
+// + on any page: open Log expense (without opening the keyboard).
+function openLogPage() {
+  showView('log');
+  openLog();
 }
 
 
@@ -54,9 +83,12 @@ function showDashboard() {
 function goToMonth(month) {
   shownMonth = month;
   setStatus(monthCache[month] ? '' : 'Loading…');
-  drawDashboard();
+  drawPage();
   if (!loadingNow[month]) loadMonth(month);
 }
+
+function nextMonth() { goToMonth(shiftMonth(shownMonth, 1)); }
+function previousMonth() { goToMonth(shiftMonth(shownMonth, -1)); }
 
 // Once the month on screen has loaded, quietly read the month before and
 // the month after too (if they aren't loaded yet), so swiping to them shows
@@ -68,16 +100,55 @@ function loadNeighbours(month) {
   });
 }
 
-function nextMonth() { goToMonth(shiftMonth(shownMonth, 1)); }
-function previousMonth() { goToMonth(shiftMonth(shownMonth, -1)); }
+// The month in every page's header: "December" this year; "March 2027" in
+// another year, with the Today button showing.
+function drawMonthNames() {
+  const otherYear = shownMonth.slice(0, 4) !== currentMonth().slice(0, 4);
+  const text = monthName(shownMonth) + (otherYear ? ' ' + shownMonth.slice(0, 4) : '');
+  document.querySelectorAll('.month-name').forEach(function (name) { name.textContent = text; });
+  document.querySelectorAll('.today-button').forEach(function (button) { button.hidden = !otherYear; });
+}
 
 
-// ----- The Dashboard's numbers -----
+// ----- Months kept on the phone -----
+
+// This month, last month and next month are kept; others aren't.
+function isNearThisMonth(month) {
+  const now = currentMonth();
+  return month === now || month === shiftMonth(now, -1) || month === shiftMonth(now, 1);
+}
+
+function readSavedMonths() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_MONTHS_KEY) || '{}') || {};
+  } catch (err) {
+    return {}; // damaged: start again
+  }
+}
+
+function saveMonthOnPhone(answer) {
+  if (!isNearThisMonth(answer.month)) return;
+  const saved = readSavedMonths();
+  saved[answer.month] = answer;
+  // Forget months that are no longer near (after a new month starts).
+  Object.keys(saved).forEach(function (m) {
+    if (!isNearThisMonth(m)) delete saved[m];
+  });
+  try {
+    localStorage.setItem(SAVED_MONTHS_KEY, JSON.stringify(saved));
+  } catch (err) {
+    // The phone's storage for this site is full. The numbers still show;
+    // they just won't be there straight away next time.
+  }
+}
+
+
+// ----- The numbers on the pages -----
 
 /**
  * Expenses a month's answer from the Sheet may not include yet: everything
  * still in the outbox, plus ones that reached the Sheet after that answer
- * was read. (The Dashboard skips any whose ID the answer already has.)
+ * was read. (The pages skip any whose ID the answer already has.)
  */
 function pendingExpenses(data) {
   const readAt = data ? data.loadedAt : 0;
@@ -96,14 +167,17 @@ function pendingExpenses(data) {
   });
 }
 
-function drawDashboard() {
+// Draws the page that's showing (or that's under Log expense) for the shown month.
+function drawPage() {
+  drawMonthNames();
   const data = monthCache[shownMonth] || null;
-  renderDashboard(shownMonth, data, pendingExpenses(data));
+  if (page.name === 'category') renderCategoryPage(page.group, data, pendingExpenses(data));
+  else renderDashboard(data, pendingExpenses(data));
 }
 
 /**
  * Reads one month from the Sheet (the shown one if none is given), keeps
- * the answer, and redraws the Dashboard if that month is still showing.
+ * the answer, and redraws the page if that month is still showing.
  */
 async function loadMonth(month) {
   month = month || shownMonth;
@@ -120,12 +194,12 @@ async function loadMonth(month) {
     // Expenses sent before this read started are in this answer.
     result.loadedAt = startedAt;
     monthCache[month] = result;
-    if (month === currentMonth()) localStorage.setItem(LAST_ANSWER_KEY, JSON.stringify(result));
+    saveMonthOnPhone(result);
     localStorage.setItem(CATEGORIES_KEY, JSON.stringify(result.categories));
     setLogCategories(result.categories);
     if (month === shownMonth) {
       setStatus('');
-      drawDashboard();
+      drawPage();
       loadNeighbours(month);
     }
   } catch (err) {
@@ -133,7 +207,7 @@ async function loadMonth(month) {
     loadingNow[month] = false;
     if (err.badPasscode) {
       localStorage.removeItem(CATEGORIES_KEY);
-      localStorage.removeItem(LAST_ANSWER_KEY);
+      localStorage.removeItem(SAVED_MONTHS_KEY);
       showPasscode('Wrong passcode. Try again.');
       return;
     }
@@ -145,10 +219,12 @@ async function loadMonth(month) {
   }
 }
 
-// The line at the bottom of the Dashboard: "Loading…" or a problem.
+// The line at the bottom of each page: "Loading…" or a problem.
 function setStatus(text, isError) {
-  el('dash-status').textContent = text;
-  el('dash-status').className = 'message' + (isError ? ' error' : '');
+  document.querySelectorAll('.page-status').forEach(function (line) {
+    line.textContent = text;
+    line.className = 'message page-status' + (isError ? ' error' : '');
+  });
 }
 
 // When several expenses reach the Sheet one after another, read the month
@@ -170,17 +246,25 @@ el('passcode-form').addEventListener('submit', function (event) {
   outboxSendNow(); // anything that was waiting for the passcode
 });
 
-// + on the Dashboard: open Log expense (without opening the keyboard).
-el('dash-plus').addEventListener('click', function () {
-  showView('log');
-  openLog();
+// The buttons that every page's header has: ‹ › arrows, Today, +, and the
+// house icon (back to the Dashboard).
+document.querySelectorAll('.month-prev').forEach(function (b) { b.addEventListener('click', previousMonth); });
+document.querySelectorAll('.month-next').forEach(function (b) { b.addEventListener('click', nextMonth); });
+document.querySelectorAll('.today-button').forEach(function (b) {
+  b.addEventListener('click', function () { goToMonth(currentMonth()); });
 });
+document.querySelectorAll('.open-log').forEach(function (b) { b.addEventListener('click', openLogPage); });
+document.querySelectorAll('.go-home').forEach(function (b) { b.addEventListener('click', showDashboard); });
 
-// The month arrows, the Today button, and swiping sideways on the Dashboard.
-el('dash-prev').addEventListener('click', previousMonth);
-el('dash-next').addEventListener('click', nextMonth);
-el('dash-today').addEventListener('click', function () { goToMonth(currentMonth()); });
-onSwipe(el('dashboard-view'), nextMonth, previousMonth); // swipe left = next month, like turning a page
+// Swiping sideways changes the month (swipe left = next month, like turning a page).
+onSwipe(el('dashboard-view'), nextMonth, previousMonth);
+onSwipe(el('category-view'), nextMonth, previousMonth);
+
+// Tapping a group card on the Dashboard.
+el('dash-cards').addEventListener('click', function (event) {
+  const card = event.target.closest('[data-group]');
+  if (card) openGroup(card.dataset.group);
+});
 
 // The house icon on Log expense: back to the Dashboard.
 logOnClose = showDashboard;
@@ -188,7 +272,7 @@ logOnClose = showDashboard;
 startOutbox({
   onBadPasscode: function () { showPasscode('Wrong passcode. Try again.'); },
   // The outbox changed (an expense saved or sent): redraw with it counted.
-  onChange: function () { if (!el('dashboard-view').hidden) drawDashboard(); },
+  onChange: drawPage,
   // An expense reached the Sheet: keep counting it, and read the month again.
   onSent: function (item) {
     const now = Date.now();
@@ -199,23 +283,28 @@ startOutbox({
   }
 });
 
-// Coming back to the app: open on the Dashboard, unless you're in the middle
-// of typing an expense (then stay on Log expense so you don't lose it).
-// A half-typed expense older than 30 minutes is thrown away first, and after
-// 30 minutes away the Dashboard goes back to the current month.
-// Also read the month again: things may have changed in the Sheet.
+// Coming back to the app (it was still open in the background):
+// - Within 30 minutes: stay on the page you were on, and on the same month.
+// - After 30 minutes: the Dashboard, on the current month. Except if you're
+//   in the middle of typing an expense: then stay on Log expense so you
+//   don't lose it.
+// Either way, a half-typed expense not changed for 30 minutes is thrown
+// away first. Then read the month again: things may have changed in the Sheet.
+// (Opening the app after it was fully closed is at the bottom of this file.)
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible') {
     hiddenAt = Date.now();
     return;
   }
-  if (hiddenAt && Date.now() - hiddenAt > BACK_TO_THIS_MONTH_MS) {
+  const longAway = hiddenAt && Date.now() - hiddenAt > BACK_TO_THIS_MONTH_MS;
+  dropOldDraft();
+  if (longAway) {
     shownMonth = currentMonth();
     setStatus(monthCache[shownMonth] ? '' : 'Loading…');
+    const typing = !el('log-view').hidden && logHasInput();
+    if (el('passcode-view').hidden && !typing) showDashboard();
+    else drawPage(); // the page under Log expense, now on the current month
   }
-  dropOldDraft();
-  const typing = !el('log-view').hidden && logHasInput();
-  if (el('passcode-view').hidden && !typing) showDashboard();
   loadMonth(shownMonth);
 });
 
@@ -224,14 +313,14 @@ document.addEventListener('visibilitychange', function () {
 // otherwise the Dashboard, on the current month.
 setLogCategories(JSON.parse(localStorage.getItem(CATEGORIES_KEY) || '[]'));
 
-// The numbers from last time, if they're for this month (on the 1st of a
-// new month they aren't, so it says "Loading…" instead).
-try {
-  const lastAnswer = JSON.parse(localStorage.getItem(LAST_ANSWER_KEY) || 'null');
-  if (lastAnswer && lastAnswer.month === currentMonth()) monthCache[lastAnswer.month] = lastAnswer;
-} catch (err) {
-  localStorage.removeItem(LAST_ANSWER_KEY);
-}
+// The numbers from last time for this month, last month and next month.
+// (Months that aren't near any more, say on the 1st of a new month, are
+// left out: those say "Loading…" instead.)
+localStorage.removeItem(OLD_LAST_ANSWER_KEY);
+const savedMonths = readSavedMonths();
+Object.keys(savedMonths).forEach(function (m) {
+  if (isNearThisMonth(m)) monthCache[m] = savedMonths[m];
+});
 
 if (!getPasscode()) {
   showPasscode();

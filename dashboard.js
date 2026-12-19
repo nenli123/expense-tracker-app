@@ -31,6 +31,40 @@ function sumAmounts(list) {
   return list.reduce(function (sum, item) { return sum + item.amount; }, 0);
 }
 
+// The names of the categories in a group (monthly budgets only), in the
+// order they're in the Budgets tab.
+function monthlyCategoriesIn(categories, group) {
+  return categories
+    .filter(function (c) { return groupOfCategory(c) === group && !isYearly(c); })
+    .map(function (c) { return c.name; });
+}
+
+// Expenses saved on this phone that the Sheet's answer doesn't have yet.
+function notInSheetYet(data, pending) {
+  const inSheet = {};
+  data.expenses.forEach(function (e) { inSheet[e.id] = true; });
+  return pending.filter(function (p) { return !inSheet[p.id]; });
+}
+
+/**
+ * Every expense dated in the answer's month: the Sheet's, plus the ones
+ * still on this phone. Newest first; on the same day, the one added last
+ * comes first.
+ */
+function expensesForMonth(data, pending) {
+  const extra = notInSheetYet(data, pending).filter(function (p) {
+    return p.date.slice(0, 7) === data.month;
+  });
+  // The Sheet's list is newest date first, and in row order within a day,
+  // so a later position means added later. Phone-only ones come after those.
+  const ranked = data.expenses.concat(extra).map(function (e, i) { return { expense: e, rank: i }; });
+  ranked.sort(function (a, b) {
+    if (a.expense.date !== b.expense.date) return a.expense.date < b.expense.date ? 1 : -1;
+    return b.rank - a.rank;
+  });
+  return ranked.map(function (r) { return r.expense; });
+}
+
 
 // ----- The numbers -----
 
@@ -41,18 +75,11 @@ function sumAmounts(list) {
  *   (each with its id). Ones the answer already has are skipped.
  */
 function dashboardNumbers(data, pending) {
-  const inSheet = {};
-  data.expenses.forEach(function (e) { inSheet[e.id] = true; });
-  const extra = pending.filter(function (p) { return !inSheet[p.id]; });
-  const monthExpenses = data.expenses.concat(extra.filter(function (p) {
-    return p.date.slice(0, 7) === data.month;
-  }));
+  const extra = notInSheetYet(data, pending);
+  const monthExpenses = expensesForMonth(data, pending);
 
-  // The categories in a group (monthly budgets only).
   function categoriesIn(group) {
-    return data.categories
-      .filter(function (c) { return groupOfCategory(c) === group && !isYearly(c); })
-      .map(function (c) { return c.name; });
+    return monthlyCategoriesIn(data.categories, group);
   }
   function totalsFor(group) {
     const names = categoriesIn(group);
@@ -174,14 +201,29 @@ function barHtml(u) {
     '</div>';
 }
 
-function cardHtml(card) {
+/**
+ * One card: name, "$X left", the bar and "Used $X of $Y". It's a button you
+ * can tap; dataName is what the tap opens, like 'data-group' or 'data-category'.
+ */
+function cardHtml(card, dataName) {
   const u = usage(card.budget, card.spent, card.upcoming);
-  return '<div class="card">' +
+  return '<button type="button" class="card tap" ' + dataName + '="' + escapeHtml(card.name) + '">' +
     '<div class="card-top"><span class="card-name">' + escapeHtml(card.name) + '</span>' +
     '<span' + (u.left < 0 ? ' class="over"' : '') + '>' + leftHtml(u) + '</span></div>' +
     barHtml(u) +
     '<div class="card-used">' + usedText(u) + '</div>' +
-    '</div>';
+    '</button>';
+}
+
+// The summary at the top of a page: title, "$X left", "Used $X of $Y", ring.
+function summaryHtml(title, budget, spent, upcoming) {
+  const u = usage(budget, spent, upcoming);
+  return '<div>' +
+      '<div class="s-title">' + escapeHtml(title) + '</div>' +
+      '<div class="s-left' + (u.left < 0 ? ' over' : '') + '">' + leftHtml(u) + '</div>' +
+      '<div class="s-used">' + usedText(u) + '</div>' +
+    '</div>' +
+    ringSvg(u);
 }
 
 // "$1,800 · autopaid Dec 1", "$1,800 · due Jan 1" or "Nothing logged".
@@ -198,15 +240,10 @@ function rentText(rent) {
 }
 
 /**
- * Draws the Dashboard for a month ('2026-12'). data is that month's answer
- * from the Sheet, or null while it's loading.
+ * Draws the Dashboard. data is the shown month's answer from the Sheet, or
+ * null while it's loading. (app.js draws the month name in the header.)
  */
-function renderDashboard(month, data, pending) {
-  // "December" this year; "March 2027" in another year, with a Today button.
-  const otherYear = month.slice(0, 4) !== currentMonth().slice(0, 4);
-  el('dash-month').textContent = monthName(month) + (otherYear ? ' ' + month.slice(0, 4) : '');
-  el('dash-today').hidden = !otherYear;
-
+function renderDashboard(data, pending) {
   if (!data) {
     el('dash-summary').innerHTML = '';
     el('dash-cards').innerHTML = '';
@@ -216,16 +253,10 @@ function renderDashboard(month, data, pending) {
 
   const n = dashboardNumbers(data, pending);
 
-  const t = usage(n.total.budget, n.total.spent, n.total.upcoming);
-  el('dash-summary').innerHTML =
-    '<div>' +
-      '<div class="s-title">Total spend</div>' +
-      '<div class="s-left' + (t.left < 0 ? ' over' : '') + '">' + leftHtml(t) + '</div>' +
-      '<div class="s-used">' + usedText(t) + '</div>' +
-    '</div>' +
-    ringSvg(t);
+  el('dash-summary').innerHTML = summaryHtml('Total spend', n.total.budget, n.total.spent, n.total.upcoming);
 
-  el('dash-cards').innerHTML = n.cards.map(cardHtml).join('');
+  // Tapping a card opens that group (app.js).
+  el('dash-cards').innerHTML = n.cards.map(function (card) { return cardHtml(card, 'data-group'); }).join('');
 
   let facts = '';
   if (n.rent) {
