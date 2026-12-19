@@ -1,5 +1,7 @@
 // The Category page (screen 2): one group, like Food. The group's summary
 // and ring, one card per category, then "Recent in Food".
+// The Expense list (screen 3): one category, like Drinks. Its summary and
+// ring, "Coming up" (recurring bills still due), "Spent", and "Total spent".
 //
 // The numbers follow the same rules as the Dashboard (dashboard.js): Used =
 // Spent + Upcoming, Left = Budget - Used, and expenses still on this phone
@@ -66,4 +68,68 @@ function renderCategoryPage(group, data, pending) {
   el('cat-recent').innerHTML = recent.length > 0
     ? recent.map(recentHtml).join('')
     : '<p class="empty-note">Nothing yet</p>';
+}
+
+
+// ----- Expense list (screen 3) -----
+
+const REPEAT_ICON = ' <svg class="icon" aria-label="Recurring"><use href="#i-repeat"/></svg>';
+
+/**
+ * One row: the name, with the date under it, and the amount on the right.
+ * kind: 'upcoming' (lighter, always recurring) or 'spent'.
+ * With no description, the category is the name.
+ */
+function expenseRowHtml(item, kind, isLast) {
+  const recurring = kind === 'upcoming' || item.tag === 'Recurring';
+  const classes = 'exp' +
+    (kind === 'upcoming' ? ' upcoming' : '') +
+    (kind === 'spent' && item.amount < 0 ? ' refund' : '') +
+    (isLast ? ' last' : '');
+  const name = String(item.description || '').trim() || item.category;
+  return '<div class="' + classes + '">' +
+    '<div class="exp-text">' +
+      '<div class="exp-name">' + escapeHtml(name) + '</div>' +
+      '<div class="exp-date">' + shortDate(item.date) + (recurring ? REPEAT_ICON : '') + '</div>' +
+    '</div>' +
+    '<span class="exp-amt">' + formatMoney(item.amount) + '</span>' +
+    '</div>';
+}
+
+/**
+ * Draws the Expense list for a category ('Drinks'). data is the shown
+ * month's answer from the Sheet, or null while it's loading.
+ */
+function renderExpenseList(categoryName, data, pending) {
+  if (!data) {
+    el('list-summary').innerHTML = '';
+    el('list-items').innerHTML = '';
+    el('list-total').hidden = true;
+    return;
+  }
+
+  const monthExpenses = expensesForMonth(data, pending);
+  const n = categoryNumbers(data, monthExpenses, categoryName);
+  el('list-summary').innerHTML = summaryHtml(categoryName, n.budget, n.spent, n.upcoming);
+
+  const isThis = function (item) { return item.category === categoryName; };
+  // The Sheet sends upcoming bills soonest first, and expenses newest first.
+  const upcoming = data.upcoming.filter(isThis);
+  const spent = monthExpenses.filter(isThis);
+
+  let html = '';
+  // "Coming up" only shows when something is still due.
+  if (upcoming.length > 0) {
+    html += '<div class="section"><span>Coming up</span><span>' + formatMoney(sumAmounts(upcoming)) + '</span></div>';
+    html += upcoming.map(function (u, i) { return expenseRowHtml(u, 'upcoming', i === upcoming.length - 1); }).join('');
+  }
+  html += '<div class="section' + (upcoming.length > 0 ? ' spent' : '') + '"><span>Spent</span></div>';
+  html += spent.length > 0
+    ? spent.map(function (e) { return expenseRowHtml(e, 'spent', false); }).join('')
+    : '<p class="empty-note">Nothing yet</p>';
+  el('list-items').innerHTML = html;
+
+  // "Total spent" counts only the Spent rows, not Coming up.
+  el('list-total-amount').textContent = formatMoney(sumAmounts(spent));
+  el('list-total').hidden = false;
 }

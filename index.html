@@ -14,11 +14,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=17 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=18 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -27,6 +27,7 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
   </svg>
 
@@ -91,6 +92,34 @@
         <div id="cat-recent-label" class="list-label"></div>
         <div id="cat-recent"></div>
         <p class="message page-status" role="status"></p>
+      </div>
+    </section>
+
+    <!-- ===== Expense list (screen 3): one category, like Drinks ===== -->
+    <section id="list-view" class="content view" hidden>
+      <header class="header">
+        <button type="button" class="home go-home" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></button>
+        <div class="month">
+          <button type="button" class="month-prev" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <span class="month-name" aria-live="polite"></span>
+          <button type="button" class="month-next" aria-label="Next month"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+        <button type="button" class="plus open-log" aria-label="Log expense"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </header>
+
+      <button type="button" class="today-button" hidden>Today</button>
+      <button type="button" class="outbox-line" hidden></button>
+
+      <!-- The header and summary stay put; only the list scrolls, and
+           "Total spent" stays pinned at the bottom. -->
+      <section id="list-summary" class="summary"></section>
+      <div class="exp-list page-body">
+        <div id="list-items"></div>
+        <p class="message page-status" role="status"></p>
+      </div>
+      <div id="list-total" class="total" hidden>
+        <span class="total-label">Total spent</span>
+        <span id="list-total-amount" class="total-amt"></span>
       </div>
     </section>
 
@@ -185,14 +214,14 @@
     </div>
   </div>
 
-  <script src="config.js?v=17"></script>
-  <script src="api.js?v=17"></script>
-  <script src="common.js?v=17"></script>
-  <script src="outbox.js?v=17"></script>
-  <script src="log.js?v=17"></script>
-  <script src="dashboard.js?v=17"></script>
-  <script src="category.js?v=17"></script>
-  <script src="app.js?v=17"></script>
-  <script src="update.js?v=17"></script>
+  <script src="config.js?v=18"></script>
+  <script src="api.js?v=18"></script>
+  <script src="common.js?v=18"></script>
+  <script src="outbox.js?v=18"></script>
+  <script src="log.js?v=18"></script>
+  <script src="dashboard.js?v=18"></script>
+  <script src="category.js?v=18"></script>
+  <script src="app.js?v=18"></script>
+  <script src="update.js?v=18"></script>
 </body>
 </html>

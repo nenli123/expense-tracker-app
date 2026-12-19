@@ -1,8 +1,8 @@
 // Starts the app: which page (view) shows, the passcode, which month the
 // pages show, and loading months from the Sheet.
 //
-// The pages are in index.html: dashboard-view, category-view, log-view and
-// passcode-view. Only one shows at a time.
+// The pages are in index.html: dashboard-view, category-view, list-view,
+// log-view and passcode-view. Only one shows at a time.
 
 // The categories are remembered in this browser, so Log expense can show
 // them even before the Sheet answers (or with no internet).
@@ -17,8 +17,10 @@ const SAVED_MONTHS_KEY = 'expenseTracker.savedMonths';
 const OLD_LAST_ANSWER_KEY = 'expenseTracker.lastAnswer'; // before v16: this month only
 
 let shownMonth = currentMonth(); // the month the pages show, like '2026-12'
-// The page under Log expense and the passcode: the Dashboard, or a Category
-// page for one group, like { name: 'category', group: 'Food' }.
+// The page under Log expense and the passcode: the Dashboard, a Category
+// page for one group, like { name: 'category', group: 'Food' }, or an
+// Expense list for one category, like { name: 'list', category: 'Drinks',
+// back: <the page it was opened from> }.
 let page = { name: 'dashboard' };
 const monthCache = {};  // each month's last answer from the Sheet, by month
 const loadNumbers = {}; // counts loads per month, so an older, slower answer can't replace a newer one
@@ -31,7 +33,7 @@ let hiddenAt = 0;       // when you last left the app
 // ----- Pages -----
 
 function showView(name) {
-  ['dashboard', 'category', 'log', 'passcode'].forEach(function (v) {
+  ['dashboard', 'category', 'list', 'log', 'passcode'].forEach(function (v) {
     el(v + '-view').hidden = v !== name;
   });
 }
@@ -57,14 +59,20 @@ function showDashboard() {
 }
 
 // Tapping a group on the Dashboard. A group with several categories opens
-// its Category page. (A group with just one, like Needs, will open that
-// category's Expense list directly: that's the next step.)
+// its Category page. A group with just one (like Needs) skips that page and
+// opens the category's Expense list directly.
 function openGroup(group) {
   const data = monthCache[shownMonth];
   if (!data) return;
-  if (monthlyCategoriesIn(data.categories, group).length > 1) {
-    showPage({ name: 'category', group: group });
-  }
+  const names = monthlyCategoriesIn(data.categories, group);
+  if (names.length > 1) showPage({ name: 'category', group: group });
+  else if (names.length === 1) openCategory(names[0]);
+}
+
+// Opens a category's Expense list, remembering the page it came from (for
+// going back one level).
+function openCategory(category) {
+  showPage({ name: 'list', category: category, back: page });
 }
 
 // + on any page: open Log expense (without opening the keyboard).
@@ -172,6 +180,7 @@ function drawPage() {
   drawMonthNames();
   const data = monthCache[shownMonth] || null;
   if (page.name === 'category') renderCategoryPage(page.group, data, pendingExpenses(data));
+  else if (page.name === 'list') renderExpenseList(page.category, data, pendingExpenses(data));
   else renderDashboard(data, pendingExpenses(data));
 }
 
@@ -259,11 +268,20 @@ document.querySelectorAll('.go-home').forEach(function (b) { b.addEventListener(
 // Swiping sideways changes the month (swipe left = next month, like turning a page).
 onSwipe(el('dashboard-view'), nextMonth, previousMonth);
 onSwipe(el('category-view'), nextMonth, previousMonth);
+onSwipe(el('list-view'), nextMonth, previousMonth);
 
 // Tapping a group card on the Dashboard.
 el('dash-cards').addEventListener('click', function (event) {
   const card = event.target.closest('[data-group]');
   if (card) openGroup(card.dataset.group);
+});
+
+// Tapping a category card, or a "Recent" row, on a Category page.
+['cat-cards', 'cat-recent'].forEach(function (id) {
+  el(id).addEventListener('click', function (event) {
+    const item = event.target.closest('[data-category]');
+    if (item) openCategory(item.dataset.category);
+  });
 });
 
 // The house icon on Log expense: back to the Dashboard.

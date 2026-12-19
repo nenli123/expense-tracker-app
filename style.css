@@ -188,7 +188,20 @@ input.switch:checked::after{transform:translateX(18px)}
 .month button{display:flex;padding:10px;margin:-10px}
 /* Swiping sideways on these pages changes the month, so the browser
    shouldn't use sideways moves itself. Up and down still scrolls. */
-#dashboard-view,#category-view{touch-action:pan-y}
+#dashboard-view,#category-view,#list-view{touch-action:pan-y}
+
+/* Expense list: the summary stays put, the list (.exp-list, a .page-body)
+   scrolls, and "Total spent" sits at the bottom. The mockup pins it with
+   position:absolute inside the phone frame; in the app it's simply the last
+   thing in the page's column. The margin puts it 30 pt above the screen's
+   bottom edge, as in the mockup (the iPhone's home bar area is
+   env(safe-area-inset-bottom), which the page already leaves free). */
+#list-view .summary{flex:none}
+#list-view .total{position:static;flex:none;margin-bottom:calc(30px - env(safe-area-inset-bottom, 0px))}
+/* Each row stays one line plus its date: a long name ends in "…". */
+#list-items .exp-text{min-width:0}
+#list-items .exp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list-items .exp-amt{flex:none;white-space:nowrap;margin-left:12px}
 
 /* Cards and "Recent" rows you can tap are buttons (the mockup uses divs).
    These make the buttons look the same as the pictures. Pressing one
