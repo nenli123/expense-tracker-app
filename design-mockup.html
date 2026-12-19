@@ -468,8 +468,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <h3>Undo bar</h3>
 <ul>
   <li>After a delete: "Deleted "Lunch"" on the left and "Undo" on the right, for 5 seconds. Also "Change discarded · Undo" in the outbox list.</li>
-  <li>Fixed at the bottom of the screen, over every page and the outbox list: 20 pt from the left and right edges, 16 pt above the home bar, 48 pt tall, corners 14 pt, 16 pt padding left and right.</li>
-  <li>The same in both modes: a dark grey bar (<code>--undo-bg</code>: #3A3A3C in light mode, #2C2C2E in dark mode, a little lighter than the page) with white 15 pt text and a green "Undo" (<code>--undo-green</code>, #97C459, weight 500). In dark mode it has a thin border like the cards (.5 pt, <code>--line-strong</code>).</li>
+  <li>Over every page and the outbox list, always in the same place: it floats 12 pt above the Expense list's "Total spent" line (so it never covers it), and at that same height from the bottom on every other page.</li>
+  <li>Sized like the app's other pieces: 54 pt tall like the Save button, corners 14 pt like the cards, the full content width (20 pt from the left and right edges), 16 pt padding left and right.</li>
+  <li>The same in both modes: a dark grey bar (<code>--undo-bg</code>: #3A3A3C in light mode, #2C2C2E in dark mode, a little lighter than the page) with white 16 pt text like the list rows, and "Undo" at 17 pt, weight 500, in green (<code>--undo-green</code>, #97C459). In dark mode it has a thin border like the cards (.5 pt, <code>--line-strong</code>).</li>
+  <li>It slides up 12 pt and fades in (0.2 s) when it appears, and fades out (0.2 s) when it goes. With Reduce Motion on, it just appears and goes.</li>
   <li>A long name ends in "…"; "Undo" never wraps.</li>
 </ul>
 

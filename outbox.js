@@ -343,25 +343,55 @@ function shownItems(items) {
 
 // ----- The Undo bar -----
 
+const UNDO_GAP = 12;      // the bar floats this far above the Total spent line
+const UNDO_FADE_MS = 200; // its fade-out (style.css: .undo-bar.leaving)
 let undoAction = null;
 let undoTimer = null;
+let undoHideTimer = null;
+let undoBottom = null;    // where the bar goes, measured from the Total spent line
 
 /**
- * Shows the bar at the bottom of the screen ("Deleted "Lunch" · Undo") for
- * 5 seconds. Tapping Undo runs onUndo. A new bar replaces an old one (the
- * old one's action then just goes ahead).
+ * Shows the bar ("Deleted "Lunch" · Undo") for 5 seconds; it slides up and
+ * fades in (style.css). Tapping Undo runs onUndo. A new bar replaces an old
+ * one (the old one's action then just goes ahead).
  */
 function showUndo(text, onUndo) {
+  const bar = el('undo-bar');
   el('undo-text').textContent = text;
-  el('undo-bar').hidden = false;
+  placeUndoBar();
+  clearTimeout(undoHideTimer);
+  bar.classList.remove('leaving');
+  bar.hidden = false;
   undoAction = onUndo;
   clearTimeout(undoTimer);
   undoTimer = setTimeout(hideUndo, UNDO_MS);
 }
 
+/**
+ * Puts the bar 12 pt above the Total spent line. That line is at the same
+ * height on every Expense list, so it's measured there, and the same height
+ * is used on every other page: the bar is always in the same place. Until
+ * it's been measured, style.css's bottom (the same spot, worked out) is used.
+ */
+function placeUndoBar() {
+  const total = el('list-total');
+  if (!el('list-view').hidden && !total.hidden) {
+    undoBottom = Math.round(window.innerHeight - total.getBoundingClientRect().top + UNDO_GAP);
+  }
+  if (undoBottom !== null) el('undo-bar').style.bottom = undoBottom + 'px';
+}
+
+// Fades the bar out, then hides it. Undo can't be tapped while it fades.
 function hideUndo() {
-  el('undo-bar').hidden = true;
   undoAction = null;
+  const bar = el('undo-bar');
+  if (bar.hidden) return;
+  bar.classList.add('leaving');
+  clearTimeout(undoHideTimer);
+  undoHideTimer = setTimeout(function () {
+    bar.hidden = true;
+    bar.classList.remove('leaving');
+  }, UNDO_FADE_MS);
 }
 
 function undoNow() {

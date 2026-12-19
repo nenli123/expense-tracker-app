@@ -375,11 +375,14 @@ el('expense-form').addEventListener('change', saveDraft);
 // list, where it's already gone. A bar at the bottom offers Undo for 5
 // seconds; only then is the delete sent (outbox.js). Anything changed on the
 // form is ignored: it's the expense as it was that gets deleted.
+// (The list is shown first, so the Undo bar can sit just above its Total
+// spent line.)
 el('log-delete').addEventListener('click', function () {
   if (!editing) return;
-  outboxDeleteExpense(editing.id, expenseValues(editing));
+  const expense = editing;
   leaveLog();
   if (logOnEditDone) logOnEditDone();
+  outboxDeleteExpense(expense.id, expenseValues(expense));
 });
 el('date').addEventListener('change', onDateChange);
 el('date').addEventListener('input', onDateChange);

@@ -275,15 +275,28 @@ button.card{display:block}
 .outbox-delete{font-size:14px;color:var(--red)}
 #outbox-retry{flex:none;margin-top:12px}
 
-/* Undo bar: after a delete, at the bottom of the screen for 5 seconds, over
-   every page and the outbox list. A dark grey bar with white text and a
-   green Undo, in both modes. In dark mode it's a little lighter than the
-   page, with a thin border like the cards. */
-.undo-bar{position:fixed;z-index:20;left:20px;right:20px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;height:48px;padding:0 16px;border-radius:14px;background:var(--undo-bg);color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;font-size:15px}
+/* Undo bar: after a delete, for 5 seconds, over every page and the outbox
+   list. It floats 12 pt above the Expense list's Total spent line, and at
+   the same height on every other page (outbox.js measures the line; until
+   then, this bottom is the same spot worked out: Total spent's bottom edge
+   is 30 pt up, it's about 43 pt tall, plus the 12 pt gap).
+   Sized like the app's other pieces: 54 pt tall like Save, corners 14 pt
+   like the cards, the full content width (20 pt margins). A dark grey bar
+   with white 16 pt text and a green 17 pt "Undo", in both modes; in dark
+   mode a little lighter than the page, with a thin border like the cards.
+   It slides up and fades in, and fades out. */
+.undo-bar{position:fixed;z-index:20;left:20px;right:20px;bottom:85px;max-width:440px;margin:0 auto;height:54px;padding:0 16px;border-radius:14px;background:var(--undo-bg);color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;font-size:16px;animation:undo-in .2s ease-out}
 .undo-bar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.undo-bar button{flex:none;margin-left:16px;padding:10px 0;font-weight:500;color:var(--undo-green)}
+.undo-bar button{flex:none;margin-left:16px;padding:10px 0;font-size:17px;font-weight:500;color:var(--undo-green)}
+.undo-bar.leaving{opacity:0;transition:opacity .2s ease-in;pointer-events:none}
+@keyframes undo-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media (prefers-color-scheme: dark){
   .undo-bar{border:.5px solid var(--line-strong)}
+}
+/* If the phone is set to reduce motion: no slide, no fade. */
+@media (prefers-reduced-motion: reduce){
+  .undo-bar{animation:none}
+  .undo-bar.leaving{transition:none}
 }
 
 /* Passcode screen: same pieces as the log page. */
