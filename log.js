@@ -32,6 +32,7 @@ let amountSign = 1;
 let savedTimer = null;     // puts the Save button back after "Saved ✓"
 let lastSavedAt = 0;       // to ignore a double tap on Save
 let logOnClose = null;     // set by app.js: shows the Dashboard again
+let logOnEditDone = null;  // set by app.js: after Save changes, shows the list again
 
 // The small line above Save. Only used for problems, so it's red.
 function showMessage(text) {
@@ -292,17 +293,31 @@ function resetForm() {
   saveDraft(); // the form is empty now, so this forgets the draft
 }
 
+// Just the values the Sheet keeps for an expense (no ID).
+function expenseValues(e) {
+  return {
+    category: e.category,
+    amount: e.amount,
+    date: e.date,
+    description: String(e.description || '').trim(),
+    tag: String(e.tag || '').trim(),
+    toPay: !!e.toPay
+  };
+}
+
+// True if two expenses have the same values (amounts compared in cents).
+function sameExpense(a, b) {
+  const x = expenseValues(a);
+  const y = expenseValues(b);
+  return x.category === y.category && Math.round(x.amount * 100) === Math.round(y.amount * 100) &&
+    x.date === y.date && x.description === y.description && x.tag === y.tag && x.toPay === y.toPay;
+}
+
 function saveExpense(event) {
   event.preventDefault(); // stop the browser from reloading the page
 
   // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
-
-  // Edit expense: saving changes comes in the next step (step 3).
-  if (editing) {
-    showMessage('Saving changes comes in the next step.');
-    return;
-  }
 
   if (!selectedCategory) {
     showMessage('Pick a category.');
@@ -316,12 +331,22 @@ function saveExpense(event) {
 
   const expense = {
     category: selectedCategory,
-    amount: amount,
+    amount: amountSign * amount, // an old negative row stays negative
     date: el('date').value || todayText(),
     description: el('description').value.trim(),
     tag: el('tag').value.trim(),
     toPay: el('to-pay').checked
   };
+
+  // Edit expense: the change goes through the outbox (like a new expense),
+  // so the list shows it at once. Nothing changed: nothing is sent.
+  // Either way, back to the list.
+  if (editing) {
+    if (!sameExpense(editing, expense)) outboxEdit(editing.id, expense, expenseValues(editing));
+    leaveLog();
+    if (logOnEditDone) logOnEditDone();
+    return;
+  }
 
   // The expense is kept on this phone and sent to the Sheet in the background,
   // so "Saved ✓" shows straight away. See outbox.js.

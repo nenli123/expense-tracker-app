@@ -1,8 +1,9 @@
 // The Dashboard (screen 1): total spend, one card per group, then Rent and
 // Travel as one-line facts.
 //
-// The numbers come from the Sheet (app.js loads them), plus any expenses still
-// waiting in the outbox, so a new expense counts the moment you tap Save.
+// The numbers come from the Sheet (app.js loads them), with anything still
+// waiting in the outbox put in, so a new expense or a change counts the
+// moment you tap Save.
 //
 // The rules (CLAUDE.md and the design rules at the bottom of design-mockup.html):
 // - Spent: expenses dated this month. Upcoming: recurring bills due later this
@@ -39,30 +40,85 @@ function monthlyCategoriesIn(categories, group) {
     .map(function (c) { return c.name; });
 }
 
-// Expenses saved on this phone that the Sheet's answer doesn't have yet.
-function notInSheetYet(data, pending) {
-  const inSheet = {};
-  data.expenses.forEach(function (e) { inSheet[e.id] = true; });
-  return pending.filter(function (p) { return !inSheet[p.id]; });
+/**
+ * What the changes on this phone do, put together.
+ * pending: the changes the Sheet's answer may not have yet, in the order
+ *   they were made (app.js, changesOnPhone). Each is { type: 'add' or 'edit',
+ *   id (the expense's ID), expense (its values now), before (an edit: its
+ *   values when you opened it) }.
+ * Returns { latest, before }, both by expense ID:
+ * - latest: each expense as it is now on this phone
+ * - before: for an edited expense the Sheet already had, how it was before
+ *   the first of these changes
+ */
+function pendingChanges(pending) {
+  const latest = {};
+  const before = {};
+  pending.forEach(function (p) {
+    if (p.type === 'edit' && !(p.id in latest)) before[p.id] = p.before;
+    latest[p.id] = Object.assign({}, p.expense, { id: p.id });
+  });
+  return { latest: latest, before: before };
 }
 
 /**
- * Every expense dated in the answer's month: the Sheet's, plus the ones
- * still on this phone. Newest first; on the same day, the one added last
- * comes first.
+ * Every expense dated in the answer's month: the Sheet's, with the changes
+ * on this phone put in. An edited expense takes the place of the Sheet's
+ * version (or leaves this month, if its date moved); a new one is added.
+ * Newest first; on the same day, the one added last comes first.
  */
 function expensesForMonth(data, pending) {
-  const extra = notInSheetYet(data, pending).filter(function (p) {
-    return p.date.slice(0, 7) === data.month;
+  const latest = pendingChanges(pending).latest;
+  const inMonth = function (e) { return e.date.slice(0, 7) === data.month; };
+  const list = [];
+  const done = {};
+  data.expenses.forEach(function (e) {
+    if (!(e.id in latest)) {
+      list.push(e);
+      return;
+    }
+    done[e.id] = true;
+    if (inMonth(latest[e.id])) list.push(latest[e.id]); // keeps its place
+  });
+  Object.keys(latest).forEach(function (id) {
+    if (!done[id] && inMonth(latest[id])) list.push(latest[id]);
   });
   // The Sheet's list is newest date first, and in row order within a day,
   // so a later position means added later. Phone-only ones come after those.
-  const ranked = data.expenses.concat(extra).map(function (e, i) { return { expense: e, rank: i }; });
+  const ranked = list.map(function (e, i) { return { expense: e, rank: i }; });
   ranked.sort(function (a, b) {
     if (a.expense.date !== b.expense.date) return a.expense.date < b.expense.date ? 1 : -1;
     return b.rank - a.rank;
   });
   return ranked.map(function (r) { return r.expense; });
+}
+
+/**
+ * The year's travel spending: the Sheet's total, with the changes on this
+ * phone put in. For each changed expense, take away the version the Sheet
+ * counted (if it was travel that year), then add the version now.
+ */
+function travelSpentWith(data, pending) {
+  const travelNames = data.categories
+    .filter(function (c) { return groupOfCategory(c) === TRAVEL_GROUP; })
+    .map(function (c) { return c.name; });
+  const year = String(data.travel.year);
+  const counts = function (e) {
+    return !!e && e.date.slice(0, 4) === year && travelNames.indexOf(e.category) !== -1;
+  };
+  const changes = pendingChanges(pending);
+  const inSheet = {};
+  data.expenses.forEach(function (e) { inSheet[e.id] = e; });
+
+  let spent = data.travel.spent;
+  Object.keys(changes.latest).forEach(function (id) {
+    // The Sheet's version: from this month's list if it's there (that's
+    // exactly what was counted), otherwise as it was before the edit.
+    const counted = inSheet[id] || changes.before[id];
+    if (counts(counted)) spent -= counted.amount;
+    if (counts(changes.latest[id])) spent += changes.latest[id].amount;
+  });
+  return spent;
 }
 
 
@@ -71,11 +127,10 @@ function expensesForMonth(data, pending) {
 /**
  * Works out every number on the Dashboard.
  * data: the Sheet's answer for one month (see readMonth in Code.gs).
- * pending: expenses saved on this phone that may not be in that answer yet
- *   (each with its id). Ones the answer already has are skipped.
+ * pending: changes saved on this phone that may not be in that answer yet
+ *   (see pendingChanges).
  */
 function dashboardNumbers(data, pending) {
-  const extra = notInSheetYet(data, pending);
   const monthExpenses = expensesForMonth(data, pending);
 
   function categoriesIn(group) {
@@ -111,14 +166,6 @@ function dashboardNumbers(data, pending) {
     upcoming: sumAmounts(cards.map(function (c) { return { amount: c.upcoming }; }))
   };
 
-  // Travel: the Sheet's total for the year, plus anything still on the phone.
-  const travelNames = data.categories
-    .filter(function (c) { return groupOfCategory(c) === TRAVEL_GROUP; })
-    .map(function (c) { return c.name; });
-  const travelExtra = extra.filter(function (p) {
-    return p.date.slice(0, 4) === String(data.travel.year) && travelNames.indexOf(p.category) !== -1;
-  });
-
   return {
     month: data.month,
     total: total,
@@ -127,7 +174,8 @@ function dashboardNumbers(data, pending) {
     travel: {
       year: data.travel.year,
       budget: data.travel.budget,
-      spent: data.travel.spent + sumAmounts(travelExtra)
+      // The Sheet's total for the year, with the changes on this phone.
+      spent: travelSpentWith(data, pending)
     }
   };
 }

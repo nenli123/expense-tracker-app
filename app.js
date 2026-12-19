@@ -25,7 +25,7 @@ let page = { name: 'dashboard' };
 const monthCache = {};  // each month's last answer from the Sheet, by month
 const loadNumbers = {}; // counts loads per month, so an older, slower answer can't replace a newer one
 const loadingNow = {};  // months being read from the Sheet right now
-let justSent = [];      // expenses that reached the Sheet recently: { id, expense, sentAt }
+let justSent = [];      // changes that reached the Sheet recently: { change, sentAt }
 let loadAgainTimer = null;
 let hiddenAt = 0;       // when you last left the app
 
@@ -91,7 +91,7 @@ function openLogPage() {
 function openEditPage(id) {
   const data = monthCache[shownMonth];
   if (!data) return;
-  const expense = expensesForMonth(data, pendingExpenses(data)).find(function (e) { return e.id === id; });
+  const expense = expensesForMonth(data, changesOnPhone(data)).find(function (e) { return e.id === id; });
   if (!expense) return;
   showView('log');
   openEdit(expense);
@@ -189,23 +189,26 @@ function saveMonthOnPhone(answer) {
 // ----- The numbers on the pages -----
 
 /**
- * Expenses a month's answer from the Sheet may not include yet: everything
- * still in the outbox, plus ones that reached the Sheet after that answer
- * was read. (The pages skip any whose ID the answer already has.)
+ * Changes a month's answer from the Sheet may not include yet, oldest first
+ * (dashboard.js puts them in: see pendingChanges): ones that reached the
+ * Sheet after that answer was read, then everything still in the outbox.
+ * An edit the Sheet said no to (say, its expense was deleted in the browser)
+ * is left out, so the pages show the Sheet's version; it waits in the outbox
+ * list, marked "needs attention".
  */
-function pendingExpenses(data) {
+function changesOnPhone(data) {
   const readAt = data ? data.loadedAt : 0;
-  const fromOutbox = outboxItems().map(function (item) {
-    return Object.assign({ id: item.id }, item.expense);
-  });
   const sent = justSent
     .filter(function (s) { return s.sentAt >= readAt; })
-    .map(function (s) { return Object.assign({ id: s.id }, s.expense); });
-  // Each expense once, even if it's briefly in both lists.
+    .map(function (s) { return s.change; });
+  const waiting = outboxItems()
+    .filter(function (item) { return !(item.problem && itemType(item) === 'edit'); })
+    .map(outboxChange);
+  // Each change once, even if it's briefly in both lists.
   const seen = {};
-  return fromOutbox.concat(sent).filter(function (e) {
-    if (seen[e.id]) return false;
-    seen[e.id] = true;
+  return sent.concat(waiting).filter(function (c) {
+    if (seen[c.key]) return false;
+    seen[c.key] = true;
     return true;
   });
 }
@@ -214,9 +217,9 @@ function pendingExpenses(data) {
 function drawPage() {
   drawMonthNames();
   const data = monthCache[shownMonth] || null;
-  if (page.name === 'category') renderCategoryPage(page.group, data, pendingExpenses(data));
-  else if (page.name === 'list') renderExpenseList(page.category, data, pendingExpenses(data));
-  else renderDashboard(data, pendingExpenses(data));
+  if (page.name === 'category') renderCategoryPage(page.group, data, changesOnPhone(data));
+  else if (page.name === 'list') renderExpenseList(page.category, data, changesOnPhone(data));
+  else renderDashboard(data, changesOnPhone(data));
 }
 
 /**
@@ -333,17 +336,20 @@ el('list-items').addEventListener('click', function (event) {
 
 // The house icon on Log expense: back to the Dashboard.
 logOnClose = showDashboard;
+// After Save changes on Edit expense: back to the list it was opened from
+// (already redrawn with the change counted).
+logOnEditDone = function () { showPage(page, true); };
 
 startOutbox({
   onBadPasscode: function () { showPasscode('Wrong passcode. Try again.'); },
-  // The outbox changed (an expense saved or sent): redraw with it counted.
+  // The outbox changed (an expense or a change saved or sent): redraw with it counted.
   onChange: drawPage,
-  // An expense reached the Sheet: keep counting it, and read the month again.
+  // An expense or a change reached the Sheet: keep counting it, and read the month again.
   onSent: function (item) {
     const now = Date.now();
     // Forget ones from over an hour ago: every month shown since has read them.
     justSent = justSent.filter(function (s) { return now - s.sentAt < 60 * 60 * 1000; });
-    justSent.push({ id: item.id, expense: item.expense, sentAt: now });
+    justSent.push({ change: outboxChange(item), sentAt: now });
     loadMonthSoon();
   }
 });
