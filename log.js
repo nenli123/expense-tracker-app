@@ -1,5 +1,10 @@
 // The Log expense page (screen 4): type an amount, tap a category, tap Save.
 //
+// The same page is the Edit expense page: tapping a row under "Spent" on an
+// Expense list opens it with that expense filled in (openEdit), titled
+// "Edit expense", with "Save changes" and a trash icon. Edits are never kept
+// as a draft: leaving the page, or 30 minutes away, drops them.
+//
 // el, todayText, dateLabel and formatMoney are in common.js.
 // Sending to the Sheet is done by the outbox (outbox.js).
 // Opening and closing this page is done by app.js, through openLog and closeLog.
@@ -19,8 +24,11 @@ const DRAFT_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
 let restoringDraft = false; // true while a draft is put back (don't re-save it then)
 
 let selectedCategory = '';
-let isRefund = false;
 let dateTouched = false;   // true if you picked a date other than today
+let editing = null;        // the expense being edited, or null on Log expense
+// An old row can have a negative amount (a refund, from before Refund was
+// dropped). Editing it shows "−$12.00" in green and keeps it negative.
+let amountSign = 1;
 let savedTimer = null;     // puts the Save button back after "Saved ✓"
 let lastSavedAt = 0;       // to ignore a double tap on Save
 let logOnClose = null;     // set by app.js: shows the Dashboard again
@@ -42,10 +50,43 @@ function openLog() {
   showMessage('');
 }
 
+/**
+ * Opens the page as Edit expense, with everything about this expense filled
+ * in. Like Log expense, the keyboard doesn't open by itself.
+ */
+function openEdit(expense) {
+  editing = expense; // first, so nothing below saves the form as a draft
+  amountSign = expense.amount < 0 ? -1 : 1;
+  el('log-title').textContent = 'Edit expense';
+  el('log-delete').hidden = false;
+  el('amount').classList.toggle('negative', amountSign < 0);
+
+  selectedCategory = expense.category;
+  markSelected();
+  el('amount').value = amountPrefix() + Math.abs(expense.amount).toFixed(2);
+  setDate(expense.date);
+  dateTouched = false;
+  el('description').value = expense.description || '';
+  el('tag').value = expense.tag || '';
+  el('to-pay').checked = !!expense.toPay;
+  updateSaveButton();
+  showMessage('');
+}
+
+// True while the page is Edit expense.
+function isEditing() {
+  return editing !== null;
+}
+
 // Leaving the page (the house icon, or swiping back from the left edge):
-// throw away anything half-typed. app.js then shows the next page.
+// throw away anything half-typed or half-edited. app.js then shows the next page.
 function leaveLog() {
   document.activeElement.blur(); // close the keypad
+  editing = null;
+  amountSign = 1;
+  el('log-title').textContent = 'Log expense';
+  el('log-delete').hidden = true;
+  el('amount').classList.remove('negative');
   resetForm();
   showMessage('');
 }
@@ -61,13 +102,14 @@ function closeLog() {
 
 // True if anything has been typed, picked or changed on the form.
 function logHasInput() {
-  return el('amount').value !== '' || selectedCategory !== '' || isRefund || dateTouched ||
+  return el('amount').value !== '' || selectedCategory !== '' || dateTouched ||
     el('description').value.trim() !== '' || el('tag').value.trim() !== '' || el('to-pay').checked;
 }
 
 // Keeps what's on the form (with the time), or forgets it if the form is empty.
+// An edit is never kept: it would come back as a new expense.
 function saveDraft() {
-  if (restoringDraft) return;
+  if (restoringDraft || editing) return;
   if (!logHasInput()) {
     localStorage.removeItem(DRAFT_KEY);
     return;
@@ -75,7 +117,6 @@ function saveDraft() {
   localStorage.setItem(DRAFT_KEY, JSON.stringify({
     amount: el('amount').value,
     category: selectedCategory,
-    refund: isRefund,
     date: dateTouched ? el('date').value : '', // blank = today
     description: el('description').value,
     tag: el('tag').value,
@@ -105,7 +146,7 @@ function readDraft() {
  * on the form is older than 30 minutes, clear it. Returns true if it did.
  */
 function dropOldDraft() {
-  if (!logHasInput() || readDraft()) return false;
+  if (editing || !logHasInput() || readDraft()) return false;
   resetForm();
   return true;
 }
@@ -121,8 +162,6 @@ function restoreDraft() {
   el('amount').value = draft.amount || '';
   selectedCategory = draft.category || '';
   markSelected();
-  isRefund = !!draft.refund;
-  setRefund(isRefund);
   setDate(draft.date || todayText());
   dateTouched = !!draft.date && draft.date !== todayText();
   el('description').value = draft.description || '';
@@ -183,42 +222,42 @@ function selectCategory(name) {
 }
 
 
-// ----- Amount, Expense | Refund, Save button -----
+// ----- Amount, Save button -----
 
 /**
  * Turns what you typed into a number of dollars, or null if it isn't one.
  * '12.34', '$12.34' and '12' work. Commas aren't allowed, so '12,34' can't
- * quietly turn into 1234.
+ * quietly turn into 1234. Always positive: the "−" of an old negative row
+ * is kept separately (amountSign).
  */
 function parseAmount(text) {
-  const cleaned = text.replace(/[$\s]/g, '');
+  const cleaned = text.replace(/[$\s−-]/g, '');
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null;
   const amount = Number(cleaned);
   return amount > 0 ? amount : null;
 }
 
+// What goes in front of the amount: "$", or "−$" when editing a negative row.
+function amountPrefix() {
+  return amountSign < 0 ? '−$' : '$';
+}
+
 // Keeps a "$" in front of what you type, like the big number in the design.
 function onAmountInput() {
   const typed = el('amount').value.replace(/[^\d.,]/g, '');
-  el('amount').value = typed ? '$' + typed : '';
+  el('amount').value = typed ? amountPrefix() + typed : '';
   updateSaveButton();
 }
 
-// The Save button shows the amount: "Save $18.50" (or "Save −$18.50" for a refund).
+// The Save button shows the amount: "Save $18.50". On Edit: "Save changes".
 function updateSaveButton() {
   clearTimeout(savedTimer);
+  if (editing) {
+    el('save').textContent = 'Save changes';
+    return;
+  }
   const amount = parseAmount(el('amount').value);
-  el('save').textContent = amount === null ? 'Save' : 'Save ' + formatMoney(isRefund ? -amount : amount);
-}
-
-function setRefund(on) {
-  isRefund = on;
-  el('kind-expense').classList.toggle('on', !on);
-  el('kind-expense').setAttribute('aria-pressed', on ? 'false' : 'true');
-  el('kind-refund').classList.toggle('on', on);
-  el('kind-refund').setAttribute('aria-pressed', on ? 'true' : 'false');
-  updateSaveButton();
-  saveDraft();
+  el('save').textContent = amount === null ? 'Save' : 'Save ' + formatMoney(amount);
 }
 
 
@@ -244,7 +283,6 @@ function resetForm() {
   selectedCategory = '';
   markSelected();
   el('amount').value = '';
-  setRefund(false);
   setDate(todayText());
   dateTouched = false;
   el('description').value = '';
@@ -260,6 +298,12 @@ function saveExpense(event) {
   // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
 
+  // Edit expense: saving changes comes in the next step (step 3).
+  if (editing) {
+    showMessage('Saving changes comes in the next step.');
+    return;
+  }
+
   if (!selectedCategory) {
     showMessage('Pick a category.');
     return;
@@ -272,7 +316,7 @@ function saveExpense(event) {
 
   const expense = {
     category: selectedCategory,
-    amount: isRefund ? -amount : amount,
+    amount: amount,
     date: el('date').value || todayText(),
     description: el('description').value.trim(),
     tag: el('tag').value.trim(),
@@ -302,8 +346,10 @@ el('amount').addEventListener('input', onAmountInput);
 // Typing in any box (or flipping the switch) updates the draft.
 el('expense-form').addEventListener('input', saveDraft);
 el('expense-form').addEventListener('change', saveDraft);
-el('kind-expense').addEventListener('click', function () { setRefund(false); });
-el('kind-refund').addEventListener('click', function () { setRefund(true); });
+// The trash icon on Edit expense: deleting comes in step 4.
+el('log-delete').addEventListener('click', function () {
+  showMessage('Deleting comes in step 4.');
+});
 el('date').addEventListener('change', onDateChange);
 el('date').addEventListener('input', onDateChange);
 
@@ -324,9 +370,10 @@ setDate(todayText());
 updateSaveButton();
 
 // A home-screen app can stay open in the background for days. When you come
-// back to it, move the date to today, unless you picked a date yourself.
-// Either way, redo the label ("Today" may now be "Yesterday").
+// back to it, move the date to today, unless you picked a date yourself (or
+// you're editing: the expense keeps its date). Either way, redo the label
+// ("Today" may now be "Yesterday").
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible') return;
-  setDate(dateTouched ? el('date').value : todayText());
+  setDate(dateTouched || editing ? el('date').value : todayText());
 });

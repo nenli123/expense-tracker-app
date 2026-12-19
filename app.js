@@ -84,10 +84,23 @@ function openLogPage() {
   openLog();
 }
 
+// Tapping a row under "Spent" on an Expense list: open it on Edit expense.
+// The expense is found by its ID among the rows the list shows (the Sheet's,
+// plus ones still on this phone). The list stays in `page`, so going back
+// returns to it.
+function openEditPage(id) {
+  const data = monthCache[shownMonth];
+  if (!data) return;
+  const expense = expensesForMonth(data, pendingExpenses(data)).find(function (e) { return e.id === id; });
+  if (!expense) return;
+  showView('log');
+  openEdit(expense);
+}
+
 /**
  * Back one level (the swipe from the left edge):
- * - Log expense -> the page that opened it (anything half-typed is thrown
- *   away, the same as with the house icon)
+ * - Log expense or Edit expense -> the page that opened it (anything
+ *   half-typed or half-edited is thrown away, the same as with the house icon)
  * - Expense list -> the page that opened it (a Category page, or the
  *   Dashboard for Needs)
  * - Category page -> the Dashboard
@@ -311,6 +324,13 @@ el('dash-cards').addEventListener('click', function (event) {
   });
 });
 
+// Tapping a row under "Spent" on an Expense list ("Coming up" rows have no
+// data-id, so they do nothing).
+el('list-items').addEventListener('click', function (event) {
+  const row = event.target.closest('[data-id]');
+  if (row) openEditPage(row.dataset.id);
+});
+
 // The house icon on Log expense: back to the Dashboard.
 logOnClose = showDashboard;
 
@@ -332,7 +352,7 @@ startOutbox({
 // - Within 30 minutes: stay on the page you were on, and on the same month.
 // - After 30 minutes: the Dashboard, on the current month. Except if you're
 //   in the middle of typing an expense: then stay on Log expense so you
-//   don't lose it.
+//   don't lose it. An unsaved edit isn't kept: Edit expense closes.
 // Either way, a half-typed expense not changed for 30 minutes is thrown
 // away first. Then read the month again: things may have changed in the Sheet.
 // (Opening the app after it was fully closed is at the bottom of this file.)
@@ -346,7 +366,9 @@ document.addEventListener('visibilitychange', function () {
   if (longAway) {
     shownMonth = currentMonth();
     setStatus(monthCache[shownMonth] ? '' : 'Loading…');
-    const typing = !el('log-view').hidden && logHasInput();
+    const onLog = !el('log-view').hidden;
+    const typing = onLog && !isEditing() && logHasInput();
+    if (onLog && !typing) leaveLog(); // closes Edit expense, dropping the edit
     if (el('passcode-view').hidden && !typing) showDashboard();
     else drawPage(); // the page under Log expense, now on the current month
   }

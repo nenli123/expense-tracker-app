@@ -79,21 +79,28 @@ const REPEAT_ICON = ' <svg class="icon" aria-label="Recurring"><use href="#i-rep
  * One row: the name, with the date under it, and the amount on the right.
  * kind: 'upcoming' (lighter, always recurring) or 'spent'.
  * With no description, the category is the name.
+ * A Spent row is a button: tapping it opens Edit expense (app.js finds the
+ * expense by its data-id). A Coming up row isn't in the Sheet yet, so it
+ * can't be edited and isn't a button.
  */
 function expenseRowHtml(item, kind, isLast) {
   const recurring = kind === 'upcoming' || item.tag === 'Recurring';
+  const tappable = kind === 'spent';
   const classes = 'exp' +
+    (tappable ? ' tap' : '') +
     (kind === 'upcoming' ? ' upcoming' : '') +
     (kind === 'spent' && item.amount < 0 ? ' refund' : '') +
     (isLast ? ' last' : '');
   const name = String(item.description || '').trim() || item.category;
-  return '<div class="' + classes + '">' +
-    '<div class="exp-text">' +
-      '<div class="exp-name">' + escapeHtml(name) + '</div>' +
-      '<div class="exp-date">' + shortDate(item.date) + (recurring ? REPEAT_ICON : '') + '</div>' +
-    '</div>' +
-    '<span class="exp-amt">' + formatMoney(item.amount) + '</span>' +
-    '</div>';
+  const inside =
+    '<span class="exp-text">' +
+      '<span class="exp-name">' + escapeHtml(name) + '</span>' +
+      '<span class="exp-date">' + shortDate(item.date) + (recurring ? REPEAT_ICON : '') + '</span>' +
+    '</span>' +
+    '<span class="exp-amt">' + formatMoney(item.amount) + '</span>';
+  return tappable
+    ? '<button type="button" class="' + classes + '" data-id="' + escapeHtml(item.id) + '">' + inside + '</button>'
+    : '<div class="' + classes + '">' + inside + '</div>';
 }
 
 /**
