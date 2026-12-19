@@ -17,6 +17,7 @@ const LAST_ANSWER_KEY = 'expenseTracker.lastAnswer';
 let shownMonth = currentMonth(); // the month on the Dashboard, like '2026-12'
 const monthCache = {};  // each month's last answer from the Sheet, by month
 const loadNumbers = {}; // counts loads per month, so an older, slower answer can't replace a newer one
+const loadingNow = {};  // months being read from the Sheet right now
 let justSent = [];      // expenses that reached the Sheet recently: { id, expense, sentAt }
 let loadAgainTimer = null;
 let hiddenAt = 0;       // when you last left the app
@@ -48,11 +49,23 @@ function showDashboard() {
 
 // Shows another month: straight away if it's been loaded before (then
 // refreshed in the background), otherwise "Loading…" until the Sheet answers.
+// If that month is already being read (say, loaded early in the background),
+// it waits for that answer instead of asking the Sheet a second time.
 function goToMonth(month) {
   shownMonth = month;
   setStatus(monthCache[month] ? '' : 'Loading…');
   drawDashboard();
-  loadMonth(month);
+  if (!loadingNow[month]) loadMonth(month);
+}
+
+// Once the month on screen has loaded, quietly read the month before and
+// the month after too (if they aren't loaded yet), so swiping to them shows
+// their numbers straight away. This only starts after the shown month has
+// arrived, so it never slows that month down.
+function loadNeighbours(month) {
+  [shiftMonth(month, -1), shiftMonth(month, 1)].forEach(function (m) {
+    if (!monthCache[m] && !loadingNow[m]) loadMonth(m);
+  });
 }
 
 function nextMonth() { goToMonth(shiftMonth(shownMonth, 1)); }
@@ -98,10 +111,12 @@ async function loadMonth(month) {
   const myNumber = (loadNumbers[month] || 0) + 1;
   loadNumbers[month] = myNumber;
   const startedAt = Date.now();
+  loadingNow[month] = true;
 
   try {
     const result = await callBackend('month', { month: month });
     if (loadNumbers[month] !== myNumber) return; // a newer load of this month has started; let it win
+    loadingNow[month] = false;
     // Expenses sent before this read started are in this answer.
     result.loadedAt = startedAt;
     monthCache[month] = result;
@@ -111,9 +126,11 @@ async function loadMonth(month) {
     if (month === shownMonth) {
       setStatus('');
       drawDashboard();
+      loadNeighbours(month);
     }
   } catch (err) {
     if (loadNumbers[month] !== myNumber) return;
+    loadingNow[month] = false;
     if (err.badPasscode) {
       localStorage.removeItem(CATEGORIES_KEY);
       localStorage.removeItem(LAST_ANSWER_KEY);

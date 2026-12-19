@@ -87,6 +87,7 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 
 ## Polish later
 - Log expense: when the amount is empty, the blinking cursor sits in the middle of the "$0.00" placeholder.
+- Tapping Travel on the Dashboard opens that year's trip list.
 
 ## Design
 - design-mockup.html is the design source of truth. The app must match its four screens exactly (sizes, spacing, font sizes, weights, light and dark colors) and follow the design rules at the bottom of that file.
