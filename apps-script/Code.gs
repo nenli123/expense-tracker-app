@@ -36,6 +36,14 @@ const TRAVEL_BUDGET_COL = 4; // D
 // Categories whose Group (Budgets column B) is this count as travel.
 const TRAVEL_GROUP = 'Travel';
 
+// Deleted tab: a copy of every expense deleted from the app, so a row can be
+// put back by pasting it into Expenses. A Deleted on | B to H = Expenses A to G.
+// The script creates the tab the first time it's needed. Nothing reads it:
+// not the app, not the summary tabs.
+const DELETED_TAB = 'Deleted';
+const DELETED_HEADER = ['Deleted on', 'Date', 'Category', 'Description', 'Amount', 'To pay', 'Tag', 'ID'];
+const DELETED_ID_COL = 1 + EXP_COL.id; // H
+
 
 // ----- Web app entry point -----
 
@@ -55,6 +63,12 @@ function doGet() {
  *   { "passcode": "...", "action": "add", "id": "...", "category": "Groceries", "amount": 12.34,
  *     "date": "2026-11-24", "description": "Milk", "tag": "", "toPay": false }
  *     ("id" is optional: the app makes one so a retry never adds a row twice)
+ *   { "passcode": "...", "action": "edit", "id": "...", "category": "Groceries", "amount": 12.34,
+ *     "date": "2026-11-24", "description": "Milk", "tag": "", "toPay": false }
+ *     (replaces the whole row with that ID; notFound: true if no row has it)
+ *   { "passcode": "...", "action": "delete", "id": "..." }
+ *     (copies the row to the Deleted tab, then deletes it; alreadyGone: true
+ *     if no row has that ID, so a retry after a lost reply is fine)
  * The passcode goes in the body, not the URL, so it doesn't end up in logs.
  */
 function doPost(e) {
@@ -79,6 +93,17 @@ function doPost(e) {
         ' id=' + expense.id);
       return jsonResponse({ ok: true, expense: expense });
     }
+    if (data.action === 'edit') {
+      const expense = editExpense(data);
+      console.log('doPost done: edited id=' + expense.id);
+      return jsonResponse({ ok: true, expense: expense });
+    }
+    if (data.action === 'delete') {
+      const result = deleteExpense(data);
+      console.log('doPost done: ' + (result.alreadyGone ? 'not in the Sheet, nothing deleted' : 'deleted') +
+        ' id=' + result.id);
+      return jsonResponse(Object.assign({ ok: true }, result));
+    }
     throw userError('Unknown action: ' + data.action);
   } catch (err) {
     console.error('doPost FAILED: action=' + data.action + (data.id ? ' id=' + data.id : '') +
@@ -86,7 +111,9 @@ function doPost(e) {
     // retry tells the app whether trying again later might work. A mistake in
     // what was sent (unknown category, bad amount...) won't fix itself; a
     // problem on Google's side (busy, timed out...) usually does.
-    return jsonResponse({ ok: false, retry: !(err && err.userError), error: String(err && err.message || err) });
+    // notFound tells the app the expense isn't in the Sheet anymore.
+    return jsonResponse({ ok: false, retry: !(err && err.userError), notFound: !!(err && err.notFound),
+      error: String(err && err.message || err) });
   }
 }
 
@@ -97,6 +124,14 @@ function doPost(e) {
 function userError(message) {
   const err = new Error(message);
   err.userError = true;
+  return err;
+}
+
+/** The error for an edit whose ID isn't in the Expenses tab. */
+function notFoundError() {
+  const err = userError("This expense isn't in the Sheet anymore (maybe it was deleted in the browser). " +
+    'Nothing was changed.');
+  err.notFound = true;
   return err;
 }
 
@@ -140,8 +175,9 @@ function addExpense(data) {
  * that a retry can't recognise.
  * 1. The ID goes into the row first, on its own, and is saved right away.
  *    (Saving one cell either happens or doesn't.)
- * 2. Then the whole row is written in one go and saved right away, inside
- *    doPost's try/catch, so a failure is caught and logged.
+ * 2. Then the rest of the row is written and saved right away (see
+ *    writeExpenseRow), inside doPost's try/catch, so a failure is caught
+ *    and logged.
  * 3. The row is read back to check every cell landed. If not: an error, and
  *    the app tries again.
  * If anything fails after step 1, the half-written row already carries the
@@ -158,13 +194,9 @@ function addExpenseLocked(data) {
   // is sent back. An incomplete one (an earlier try failed halfway): this try
   // completes it. This all happens while holding the lock, so two retries
   // can't both add.
-  let id = Utilities.getUuid();
+  const id = checkId(data.id, false) || Utilities.getUuid();
   let repairRow = null;
   if (data.id != null && data.id !== '') {
-    id = String(data.id);
-    if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) {
-      throw userError('ID must be 8 to 64 letters, digits or dashes.');
-    }
     const found = findRowById(sheet, id);
     if (found && isCompleteRow(found.values)) {
       const existing = rowToExpense(found.values, tz);
@@ -177,34 +209,7 @@ function addExpenseLocked(data) {
     }
   }
 
-  // Category must exactly match a name in the Budgets tab.
-  const category = String(data.category || '').trim();
-  const names = getCategories().map(function (c) { return c.name; });
-  if (names.indexOf(category) === -1) {
-    throw userError('Unknown category: "' + category + '". Use one from the Budgets tab.');
-  }
-
-  // Amount must be a number and not zero. Negative means a refund.
-  const amount = Number(data.amount);
-  if (data.amount === '' || data.amount == null || !isFinite(amount) || amount === 0) {
-    throw userError('Amount must be a number other than 0.');
-  }
-  const roundedAmount = Math.round(amount * 100) / 100; // keep it to cents
-
-  // Date: 'yyyy-MM-dd' text from the app, or today if it's missing.
-  const dateText = data.date ? String(data.date) : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  const date = parseDate(dateText);
-
-  const expense = {
-    id: id,
-    date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'),
-    category: category,
-    description: String(data.description || '').trim(),
-    amount: roundedAmount,
-    toPay: data.toPay === true || data.toPay === 'true',
-    tag: String(data.tag || '').trim()
-  };
-
+  const checked = checkExpense(data, id, tz);
   const row = repairRow || nextEmptyRow(sheet);
 
   // Step 1: the ID on its own, saved right away.
@@ -213,10 +218,86 @@ function addExpenseLocked(data) {
     SpreadsheetApp.flush();
   }
 
-  // Step 2: the whole row in one write, saved right away.
-  sheet.getRange(row, 1, 1, EXP_NUM_COLS).setValues([[
-    date,              // A Date (a real date, not text)
-    expense.category,  // B Category
+  // Steps 2 and 3: the rest of the row, then read back.
+  writeExpenseRow(sheet, row, checked.date, checked.expense);
+  return checked.expense;
+}
+
+/**
+ * Checks an ID sent by the app. Returns it as text, or null if none was sent
+ * (only allowed when required is false). Throws if it looks wrong.
+ */
+function checkId(value, required) {
+  if (value == null || value === '') {
+    if (required) throw userError('ID is missing.');
+    return null;
+  }
+  const id = String(value);
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) {
+    throw userError('ID must be 8 to 64 letters, digits or dashes.');
+  }
+  return id;
+}
+
+/**
+ * Checks what the app sent for an expense (used by add and edit, so both
+ * follow the same rules). Throws an error with a plain message if something
+ * is wrong. Returns { date (a real Date), expense (what the app gets back) }.
+ */
+function checkExpense(data, id, tz) {
+  // Category must exactly match a name in the Budgets tab.
+  const category = String(data.category || '').trim();
+  const names = getCategories().map(function (c) { return c.name; });
+  if (names.indexOf(category) === -1) {
+    throw userError('Unknown category: "' + category + '". Use one from the Budgets tab.');
+  }
+
+  // Amount must be a number and not zero. Negative means a refund (old rows
+  // can have one; the app keeps it negative when they're edited).
+  const amount = Number(data.amount);
+  if (data.amount === '' || data.amount == null || !isFinite(amount) || amount === 0) {
+    throw userError('Amount must be a number other than 0.');
+  }
+
+  // Date: 'yyyy-MM-dd' text from the app, or today if it's missing.
+  const dateText = data.date ? String(data.date) : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const date = parseDate(dateText);
+
+  return {
+    date: date,
+    expense: {
+      id: id,
+      date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'),
+      category: category,
+      description: String(data.description || '').trim(),
+      amount: roundCents(amount), // keep it to cents
+      toPay: data.toPay === true || data.toPay === 'true',
+      tag: String(data.tag || '').trim()
+    }
+  };
+}
+
+/**
+ * Writes a whole Expenses row (A to G), saves it right away, then reads it
+ * back to check every cell landed. Throws if not, so the app tries again.
+ * Writing the same row twice gives the same result, so a retry is safe.
+ * Then puts the right cell rules on the row.
+ *
+ * Stray rules: sometimes the Category dropdown turns up on the Description
+ * cell (C) of the row being written. It's strict, so it can block the write.
+ * Nothing in this script copies rules (testWhereRulesComeFrom looks for which
+ * write sets it off), so two guards keep it from blocking a save:
+ * 1. Any rule on C, D, F or G is removed BEFORE writing (and logged).
+ * 2. C to G are written first, then A and B. If writing B (Category) puts its
+ *    dropdown on C, C already holds its text, and a rule added to a cell
+ *    that's already filled can't block anything. setRowRules then removes it.
+ * The ID-first step (in addExpenseLocked) and the read-back still mean a
+ * failure halfway is completed by the retry, never added twice.
+ */
+function writeExpenseRow(sheet, row, date, expense) {
+  clearStrayRules(sheet, row, 'before writing');
+
+  sheet.getRange(row, EXP_COL.description, 1, EXP_NUM_COLS - EXP_COL.description + 1).setValues([[
     expense.description, // C Description
     expense.amount,    // D Amount (a number)
     expense.toPay,     // E To pay (TRUE/FALSE)
@@ -224,23 +305,161 @@ function addExpenseLocked(data) {
     expense.id         // G ID
   ]]);
   SpreadsheetApp.flush();
+  sheet.getRange(row, EXP_COL.date, 1, 2).setValues([[
+    date,              // A Date (a real date, not text)
+    expense.category   // B Category
+  ]]);
+  SpreadsheetApp.flush();
 
-  // Step 3: read it back and check it's all there.
   const written = sheet.getRange(row, 1, 1, EXP_NUM_COLS).getValues()[0];
-  if (!isCompleteRow(written) || String(written[EXP_COL.id - 1]) !== id ||
-      written[EXP_COL.amount - 1] !== expense.amount) {
+  if (!isCompleteRow(written) || String(written[EXP_COL.id - 1]) !== expense.id ||
+      written[EXP_COL.amount - 1] !== expense.amount ||
+      String(written[EXP_COL.description - 1]) !== expense.description) {
     throw new Error('Row ' + row + ' was not saved completely. It will be tried again.');
   }
 
-  // Looks only: the right cell rules on the new row. If it fails, the row is
+  // Looks only: the right cell rules on the row. If it fails, the row is
   // still complete, so just log it.
   try {
     setRowRules(sheet, row);
   } catch (err) {
     console.warn('Row ' + row + ' saved, but its cell rules could not be set: ' + err.message);
   }
+}
 
-  return expense;
+
+// ----- Editing and deleting -----
+
+/**
+ * Replaces the whole Expenses row that has this ID with what the app sent
+ * (all 7 columns, in one write). Only that row changes: for a row the 5am
+ * job added, the bill on the Recurring tab stays as it is.
+ * If no row has the ID (say it was deleted in the browser), nothing is
+ * written and the app is told: notFound.
+ */
+function editExpense(data) {
+  const id = checkId(data.id, true);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const tz = Session.getScriptTimeZone();
+    const sheet = getTab(EXPENSES_TAB);
+    const checked = checkExpense(data, id, tz); // the same checks as adding
+    const found = findRowById(sheet, id);
+    if (!found) throw notFoundError();
+    console.log('Editing row ' + found.row + '. Before: ' + JSON.stringify(rowToExpense(found.values, tz)));
+    // Rows can move while you sort in the browser (the lock can't stop that),
+    // so check once more that this row still has the ID.
+    if (!rowStillHasId(sheet, found.row, id)) {
+      throw new Error('Row ' + found.row + ' moved while editing. It will be tried again.');
+    }
+    writeExpenseRow(sheet, found.row, checked.date, checked.expense);
+    return checked.expense;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Deletes the Expenses row that has this ID. First it copies the row to the
+ * Deleted tab (with the time), so it can be put back by pasting it.
+ * If no row has the ID, there's nothing to do: alreadyGone. That's also what
+ * a retry sees if an earlier try deleted the row but the reply got lost.
+ * Returns { id, alreadyGone } or { id, deleted: the expense that was deleted }.
+ */
+function deleteExpense(data) {
+  const id = checkId(data.id, true);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const tz = Session.getScriptTimeZone();
+    const sheet = getTab(EXPENSES_TAB);
+    const found = findRowById(sheet, id);
+    if (!found) {
+      console.log('Delete: no row has ID ' + id + '. Nothing to do.');
+      return { id: id, alreadyGone: true };
+    }
+    const expense = rowToExpense(found.values, tz);
+    console.log('Deleting row ' + found.row + ': ' + JSON.stringify(expense));
+
+    // 1. The copy, saved and checked. If anything after this fails, the retry
+    //    sees the copy is already there and doesn't make a second one.
+    copyToDeletedTab(found.values, id);
+
+    // 2. Rows can move while you sort in the browser, so check once more that
+    //    this row still has the ID. Then delete the whole row.
+    if (!rowStillHasId(sheet, found.row, id)) {
+      throw new Error('Row ' + found.row + ' moved while deleting. It will be tried again.');
+    }
+    sheet.deleteRow(found.row);
+    SpreadsheetApp.flush();
+    return { id: id, deleted: expense };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** True if column G of this Expenses row is exactly this ID. */
+function rowStillHasId(sheet, row, id) {
+  return String(sheet.getRange(row, EXP_COL.id).getValue()) === id;
+}
+
+/**
+ * Adds one row to the Deleted tab: the time now, then the Expenses row's
+ * cells A to G as they were. Skips it if the Deleted tab already has the
+ * same row (an earlier try that copied it but didn't get to delete it).
+ * Reads the copy back to check it landed.
+ */
+function copyToDeletedTab(values, id) {
+  const tab = getDeletedTab();
+  const lastRow = tab.getLastRow();
+  if (lastRow >= 2) {
+    const copies = tab.getRange(2, DELETED_ID_COL, lastRow - 1, 1)
+      .createTextFinder(id).matchEntireCell(true).matchCase(true).findAll();
+    const alreadyCopied = copies.some(function (cell) {
+      const copy = tab.getRange(cell.getRow(), 2, 1, EXP_NUM_COLS).getValues()[0];
+      return sameCells(copy, values);
+    });
+    if (alreadyCopied) {
+      console.log('Deleted tab already has this row (from an earlier try). Not copying it again.');
+      return;
+    }
+  }
+
+  const row = lastRow + 1;
+  tab.getRange(row, 1, 1, 1 + EXP_NUM_COLS).setValues([[new Date()].concat(values)]);
+  SpreadsheetApp.flush();
+  const copy = tab.getRange(row, 2, 1, EXP_NUM_COLS).getValues()[0];
+  if (!sameCells(copy, values)) {
+    throw new Error('The copy on the Deleted tab did not save. Nothing was deleted. It will be tried again.');
+  }
+}
+
+/** True if two rows of cells hold the same values (dates compared by time). */
+function sameCells(a, b) {
+  function key(cell) {
+    return cell instanceof Date ? 'date:' + cell.getTime() : typeof cell + ':' + String(cell);
+  }
+  return a.length === b.length && a.every(function (cell, i) { return key(cell) === key(b[i]); });
+}
+
+/**
+ * The Deleted tab. Creates it (at the end, with a header row) if it's missing.
+ */
+function getDeletedTab() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  let tab = spreadsheet.getSheetByName(DELETED_TAB);
+  if (tab) return tab;
+
+  tab = spreadsheet.insertSheet(DELETED_TAB, spreadsheet.getNumSheets());
+  tab.getRange(1, 1, 1, DELETED_HEADER.length).setValues([DELETED_HEADER]).setFontWeight('bold');
+  tab.setFrozenRows(1);
+  tab.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm'); // Deleted on
+  tab.getRange('B2:B').setNumberFormat('yyyy-mm-dd');       // Date
+  tab.getRange('E2:E').setNumberFormat('0.00');             // Amount
+  SpreadsheetApp.flush();
+  console.log('Created the ' + DELETED_TAB + ' tab.');
+  return tab;
 }
 
 /**
@@ -254,18 +473,29 @@ function addExpenseLocked(data) {
  *   the whole column: a valid date, and the Category dropdown).
  */
 function setRowRules(sheet, row) {
+  clearStrayRules(sheet, row, 'after writing');
+  sheet.getRange(row, EXP_COL.toPay).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  SpreadsheetApp.flush();
+}
+
+/**
+ * Removes any cell rule from C Description, D Amount, F Tag and G ID on one
+ * row (those columns should have none). Each one found is logged first, with
+ * when it was found ('before writing' or 'after writing'), so Executions
+ * shows where stray rules turn up.
+ */
+function clearStrayRules(sheet, row, when) {
   const noRuleColumns = [EXP_COL.description, EXP_COL.amount, EXP_COL.tag, EXP_COL.id];
   noRuleColumns.forEach(function (col) {
     const cell = sheet.getRange(row, col);
     const rule = cell.getDataValidation();
     if (rule) {
       console.warn('Row ' + row + ' column ' + cell.getA1Notation().replace(/\d+/, '') +
-        ' had a cell rule (' + rule.getCriteriaType() + '). Removed it.');
+        ' had a cell rule (' + rule.getCriteriaType() + ') ' + when + '. Removed it.');
       cell.clearDataValidations();
     }
   });
-  sheet.getRange(row, EXP_COL.toPay).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireCheckbox().build());
   SpreadsheetApp.flush();
 }
 
@@ -869,6 +1099,167 @@ function testAddErrors() {
       Logger.log('Rejected, as expected: ' + err.message);
     }
   });
+}
+
+// Adds a test row, edits it twice, tries a bad edit, then deletes it, and
+// checks each step. Every line should start with PASS.
+// Afterwards: no test row on the Expenses tab, and ONE test row on the Deleted
+// tab (the copy). Delete that copy by hand once you've looked at it.
+// If a step fails halfway, the test still deletes its row from Expenses
+// before stopping (the log says so).
+function testEditAndDelete() {
+  const id = 'test-' + Utilities.getUuid();
+  try {
+    editAndDeleteSteps(id);
+  } finally {
+    const sheet = getTab(EXPENSES_TAB);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const leftover = findRowById(sheet, id);
+      if (leftover && rowStillHasId(sheet, leftover.row, id)) {
+        sheet.deleteRow(leftover.row);
+        SpreadsheetApp.flush();
+        Logger.log('Cleaned up: a step failed, so the test deleted its row ' + leftover.row + ' from Expenses.');
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+}
+
+// The steps of testEditAndDelete.
+function editAndDeleteSteps(id) {
+  const tz = Session.getScriptTimeZone();
+  const sheet = getTab(EXPENSES_TAB);
+  function check(label, ok, detail) {
+    Logger.log((ok ? 'PASS ' : 'FAIL ') + label + (detail ? ' (' + detail + ')' : ''));
+  }
+  function rowsWithId(tab, col, id) {
+    return tab.getRange(1, col, Math.max(tab.getLastRow(), 1), 1)
+      .createTextFinder(id).matchEntireCell(true).findAll().length;
+  }
+  function current(id) {
+    const found = findRowById(sheet, id);
+    return found ? rowToExpense(found.values, tz) : null;
+  }
+
+  const yesterday = Utilities.formatDate(new Date(Date.now() - 24 * 60 * 60 * 1000), tz, 'yyyy-MM-dd');
+
+  // 1. Add
+  addExpense({ id: id, category: 'Groceries', amount: 1.23, description: 'Test edit (delete me)' });
+  check('1. Added the test row', current(id) !== null);
+
+  // 2. Edit to a negative amount: it must stay negative.
+  editExpense({ id: id, category: 'Groceries', amount: -1.23, description: 'Test edit (delete me)' });
+  check('2. A negative amount stays negative', current(id).amount === -1.23, 'amount ' + current(id).amount);
+
+  // 3. Edit every field.
+  editExpense({ id: id, category: 'Eating out', amount: 4.56, date: yesterday,
+    description: 'Test edit, changed (delete me)', tag: 'Test', toPay: true });
+  const e = current(id);
+  check('3. Every field changed', e.category === 'Eating out' && e.amount === 4.56 && e.date === yesterday &&
+    e.description === 'Test edit, changed (delete me)' && e.tag === 'Test' && e.toPay === true, JSON.stringify(e));
+  check('3. Still one row with this ID', rowsWithId(sheet, EXP_COL.id, id) === 1);
+
+  // 4. A bad edit is rejected and changes nothing.
+  try {
+    editExpense({ id: id, category: 'Pizza', amount: 1 });
+    check('4. Bad edit rejected', false, 'it was NOT rejected');
+  } catch (err) {
+    check('4. Bad edit rejected', true, err.message);
+  }
+  check('4. Row unchanged after the bad edit', JSON.stringify(current(id)) === JSON.stringify(e));
+
+  // 5. Delete: copied to the Deleted tab, gone from Expenses.
+  const result = deleteExpense({ id: id });
+  const deletedTab = getDeletedTab();
+  check('5. Deleted', !!result.deleted && current(id) === null);
+  check('5. One copy on the Deleted tab', rowsWithId(deletedTab, DELETED_ID_COL, id) === 1);
+
+  // 6. Deleting again (like a retry after a lost reply): nothing happens.
+  const again = deleteExpense({ id: id });
+  check('6. Second delete says alreadyGone', again.alreadyGone === true);
+  check('6. Still one copy on the Deleted tab', rowsWithId(deletedTab, DELETED_ID_COL, id) === 1);
+
+  // 7. Editing an ID that isn't there: a clear error, nothing written.
+  try {
+    editExpense({ id: id, category: 'Groceries', amount: 1 });
+    check('7. Edit of a missing ID rejected', false, 'it was NOT rejected');
+  } catch (err) {
+    check('7. Edit of a missing ID rejected', err.notFound === true, err.message);
+  }
+  check('7. No row came back', current(id) === null);
+}
+
+// Looks for which write puts a stray rule on a row's Description (or another
+// cell that should have none). It works on a temporary COPY of the Expenses
+// tab, deleted at the end, so the real tab isn't touched. For each write it
+// logs the rule on every cell A to G of that row ("-" = none):
+// Part 1 writes the way the app did until now (the ID alone, then A to G in
+// one go); Part 2 writes one cell at a time, A to G.
+function testWhereRulesComeFrom() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const name = 'Rule test (delete me)';
+  const old = spreadsheet.getSheetByName(name); // left over from a run that stopped
+  if (old) spreadsheet.deleteSheet(old);
+  const copy = getTab(EXPENSES_TAB).copyTo(spreadsheet).setName(name);
+
+  function rulesOn(row) {
+    return 'ABCDEFG'.split('').map(function (letter, i) {
+      const rule = copy.getRange(row, i + 1).getDataValidation();
+      return letter + ' ' + (rule ? rule.getCriteriaType() : '-');
+    }).join(' | ');
+  }
+  function step(label, row, write) {
+    try {
+      write();
+      SpreadsheetApp.flush();
+      Logger.log(label + ': ' + rulesOn(row));
+    } catch (err) {
+      Logger.log(label + ' FAILED (' + err.message + '): ' + rulesOn(row));
+    }
+  }
+
+  try {
+    const today = parseDate(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'));
+    const cells = [today, 'Groceries', 'Rule test', 1.23, false, 'Test', 'rule-test-id'];
+
+    const row = nextEmptyRow(copy);
+    Logger.log('Part 1, row ' + row + ' (the ID alone, then A to G in one go)');
+    Logger.log('Before writing: ' + rulesOn(row));
+    step('After the ID (G) alone', row, function () { copy.getRange(row, EXP_COL.id).setValue(cells[6]); });
+    step('After A to G in one go', row, function () { copy.getRange(row, 1, 1, EXP_NUM_COLS).setValues([cells]); });
+
+    const row2 = row + 1;
+    Logger.log('Part 2, row ' + row2 + ' (one cell at a time)');
+    Logger.log('Before writing: ' + rulesOn(row2));
+    cells.forEach(function (value, i) {
+      step('After ' + 'ABCDEFG'[i], row2, function () { copy.getRange(row2, i + 1).setValue(value); });
+    });
+  } finally {
+    spreadsheet.deleteSheet(copy);
+    Logger.log('Deleted the temporary tab "' + name + '".');
+  }
+}
+
+// Pretends to be the app sending edit and delete requests for an ID that
+// isn't in the Sheet. Changes nothing. Logs each reply.
+function testDoPostEditDelete() {
+  const passcode = PropertiesService.getScriptProperties().getProperty('PASSCODE');
+  function send(body) {
+    return doPost({ postData: { contents: JSON.stringify(body) } }).getContent();
+  }
+  const missing = 'missing-' + Utilities.getUuid();
+
+  Logger.log('1. Edit with a wrong passcode (should be ok: false, badPasscode: true):');
+  Logger.log(send({ passcode: 'wrong', action: 'edit', id: missing, category: 'Groceries', amount: 1 }));
+  Logger.log('2. Edit with no ID (should be ok: false, ID is missing):');
+  Logger.log(send({ passcode: passcode, action: 'edit', category: 'Groceries', amount: 1 }));
+  Logger.log("3. Edit an ID that isn't there (should be ok: false, notFound: true):");
+  Logger.log(send({ passcode: passcode, action: 'edit', id: missing, category: 'Groceries', amount: 1 }));
+  Logger.log("4. Delete an ID that isn't there (should be ok: true, alreadyGone: true):");
+  Logger.log(send({ passcode: passcode, action: 'delete', id: missing }));
 }
 
 // Checks the recurring-bill date math with made-up dates. Doesn't touch the Sheet.
