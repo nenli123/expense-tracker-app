@@ -5,7 +5,8 @@
 // Opening and closing this page is done by app.js, through openLog and closeLog.
 //
 // After Save you stay here, ready for the next expense. The house icon goes
-// back to the Dashboard and throws away anything half-typed.
+// back to the Dashboard, and a swipe from the left edge goes back to the page
+// that opened Log expense. Both throw away anything half-typed.
 //
 // A half-typed expense is kept on the phone as a "draft" (localStorage), so
 // it survives leaving the app, even if the iPhone closes it in the
@@ -41,11 +42,17 @@ function openLog() {
   showMessage('');
 }
 
-// The house icon: throw away anything half-typed and go to the Dashboard.
-function closeLog() {
+// Leaving the page (the house icon, or swiping back from the left edge):
+// throw away anything half-typed. app.js then shows the next page.
+function leaveLog() {
   document.activeElement.blur(); // close the keypad
   resetForm();
   showMessage('');
+}
+
+// The house icon: leave, and go to the Dashboard.
+function closeLog() {
+  leaveLog();
   if (logOnClose) logOnClose();
 }
 

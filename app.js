@@ -46,12 +46,14 @@ function showPasscode(errorText) {
   el('passcode').focus();
 }
 
-// Shows a page (the Dashboard or a Category page) for the shown month.
-function showPage(newPage) {
+// Shows a page (the Dashboard, a Category page or an Expense list) for the
+// shown month. A newly opened page starts at the top; going back to a page
+// (goingBack) leaves it scrolled where you left it.
+function showPage(newPage, goingBack) {
   page = newPage;
   showView(page.name);
   drawPage();
-  el(page.name + '-view').querySelector('.page-body').scrollTop = 0; // start at the top
+  if (!goingBack) el(page.name + '-view').querySelector('.page-body').scrollTop = 0;
 }
 
 function showDashboard() {
@@ -75,10 +77,30 @@ function openCategory(category) {
   showPage({ name: 'list', category: category, back: page });
 }
 
-// + on any page: open Log expense (without opening the keyboard).
+// + on any page: open Log expense (without opening the keyboard). The page
+// you were on stays in `page`, so going back returns to it.
 function openLogPage() {
   showView('log');
   openLog();
+}
+
+/**
+ * Back one level (the swipe from the left edge):
+ * - Log expense -> the page that opened it (anything half-typed is thrown
+ *   away, the same as with the house icon)
+ * - Expense list -> the page that opened it (a Category page, or the
+ *   Dashboard for Needs)
+ * - Category page -> the Dashboard
+ */
+function goBack() {
+  if (!el('log-view').hidden) {
+    leaveLog();
+    showPage(page, true);
+  } else if (page.name === 'list') {
+    showPage(page.back || { name: 'dashboard' }, true);
+  } else if (page.name === 'category') {
+    showPage({ name: 'dashboard' }, true);
+  }
 }
 
 
@@ -265,10 +287,15 @@ document.querySelectorAll('.today-button').forEach(function (b) {
 document.querySelectorAll('.open-log').forEach(function (b) { b.addEventListener('click', openLogPage); });
 document.querySelectorAll('.go-home').forEach(function (b) { b.addEventListener('click', showDashboard); });
 
-// Swiping sideways changes the month (swipe left = next month, like turning a page).
-onSwipe(el('dashboard-view'), nextMonth, previousMonth);
-onSwipe(el('category-view'), nextMonth, previousMonth);
-onSwipe(el('list-view'), nextMonth, previousMonth);
+// Swiping sideways changes the month (swipe left = next month, like turning
+// a page). A swipe that starts at the left edge goes back one level instead
+// (common.js tells the two apart). The Dashboard has nothing to go back to,
+// so there every swipe changes the month. Log expense has no month, so
+// there only the edge swipe does something.
+onSwipe(el('dashboard-view'), nextMonth, previousMonth, null);
+onSwipe(el('category-view'), nextMonth, previousMonth, goBack);
+onSwipe(el('list-view'), nextMonth, previousMonth, goBack);
+onSwipe(el('log-view'), null, null, goBack);
 
 // Tapping a group card on the Dashboard.
 el('dash-cards').addEventListener('click', function (event) {

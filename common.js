@@ -66,12 +66,23 @@ function shiftMonth(month, step) {
   return year + '-' + String(total - year * 12 + 1).padStart(2, '0');
 }
 
+// A swipe that starts this close to the left edge of the screen means "go
+// back" instead of "change month". It's the empty margin left of the
+// content (the pages have 20 pt of padding), like the back swipe in iPhone apps.
+const EDGE_WIDTH = 24;
+
 /**
- * Calls onLeft() or onRight() when you swipe sideways across the element
- * with one finger. Up-and-down movement is left alone, so the page still
- * scrolls, and a slow drag or a mostly-vertical one doesn't count.
+ * Watches for one-finger swipes sideways across the element:
+ * - starting at the left edge and moving right: onBack()
+ * - anywhere else: onLeft() (finger moves left) or onRight() (moves right)
+ * Any of the three can be null: that swipe then does nothing, except an
+ * edge swipe with no onBack, which counts as an ordinary swipe right.
+ * Up-and-down movement is left alone, so the page still scrolls, and a
+ * mostly-vertical move doesn't count. A month swipe must be quick (a slow
+ * drag doesn't count); going back may be slow, since a drag from the very
+ * edge can't be meant as anything else.
  */
-function onSwipe(element, onLeft, onRight) {
+function onSwipe(element, onLeft, onRight, onBack) {
   let startX = 0;
   let startY = 0;
   let startTime = 0;
@@ -91,11 +102,15 @@ function onSwipe(element, onLeft, onRight) {
     const touch = event.changedTouches[0];
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
-    if (Date.now() - startTime > 800) return;      // too slow: a drag, not a swipe
     if (Math.abs(dx) < 60) return;                 // too short
     if (Math.abs(dx) < 2 * Math.abs(dy)) return;   // more up-and-down than sideways
-    if (dx < 0) onLeft();
-    else onRight();
+    if (startX <= EDGE_WIDTH && dx > 0 && onBack) {
+      onBack();
+      return;
+    }
+    if (Date.now() - startTime > 800) return;      // too slow: a drag, not a swipe
+    if (dx < 0) { if (onLeft) onLeft(); }
+    else if (onRight) onRight();
   });
 
   element.addEventListener('touchcancel', function () { tracking = false; });
