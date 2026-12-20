@@ -1,5 +1,5 @@
-// The Dashboard (screen 1): total spend, one card per group, then Rent and
-// Travel as one-line facts.
+// The Dashboard (screen 1): total spend, one card per group, then Rent,
+// Travel and Income as one-line facts.
 //
 // The numbers come from the Sheet (app.js loads them), with anything still
 // waiting in the outbox put in, so a new expense or a change counts the
@@ -74,11 +74,28 @@ function pendingChanges(pending, kind) {
  * Newest first; on the same day, the one added last comes first.
  */
 function expensesForMonth(data, pending) {
-  const latest = pendingChanges(pending).latest;
-  const inMonth = function (e) { return !!e && e.date.slice(0, 7) === data.month; };
+  return mergeForMonth(data.expenses, data.month, pendingChanges(pending).latest);
+}
+
+/**
+ * The same for income: the month's income from the Sheet, with the income
+ * saved or changed on this phone put in. (A month kept on the phone from
+ * before income existed has no income list: it counts as none.)
+ */
+function incomeForMonth(data, pending) {
+  return mergeForMonth(data.income || [], data.month, pendingChanges(pending, 'income').latest);
+}
+
+/**
+ * The work of expensesForMonth and incomeForMonth: the Sheet's list for the
+ * month ('2026-12') with the phone's latest versions (by ID; null = deleted)
+ * put in, newest first.
+ */
+function mergeForMonth(sheetList, month, latest) {
+  const inMonth = function (e) { return !!e && e.date.slice(0, 7) === month; };
   const list = [];
   const done = {};
-  data.expenses.forEach(function (e) {
+  sheetList.forEach(function (e) {
     if (!(e.id in latest)) {
       list.push(e);
       return;
@@ -183,8 +200,95 @@ function dashboardNumbers(data, pending) {
       budget: data.travel.budget,
       // The Sheet's total for the year, with the changes on this phone.
       spent: travelSpentWith(data, pending)
-    }
+    },
+    income: incomeNumbers(data, pending, monthExpenses)
   };
+}
+
+/**
+ * The month's income and how much of it was saved, the same way as the
+ * Cash flow section on the Sheet's Dashboard tab:
+ *   Saved = Income - All spending, Savings rate = Saved / Income (0 if no income)
+ * where Income is everything on the Income tab dated in the month, and All
+ * spending is every expense dated in the month, in every category (Rent and
+ * Travel too; upcoming bills don't count). Changes on this phone count too.
+ * Returns { count, total, spending, saved, rate, projection } (rate: 0.22 = 22%).
+ *
+ * For the current month (by the phone's date), projection is how the month
+ * is on track to end (see projectSpending), and the line says "on track for
+ * N%" instead. Past and future months: projection is null, and the line says
+ * "saved N%" from the real numbers, matching the Sheet's Cash flow.
+ * today: 'yyyy-MM-dd' (the phone's date; a test can pass another).
+ */
+function incomeNumbers(data, pending, monthExpenses, today) {
+  today = today || todayText();
+  const list = incomeForMonth(data, pending);
+  const total = sumAmounts(list);
+  const spending = sumAmounts(monthExpenses);
+  const saved = total - spending;
+  let projection = null;
+  if (data.month === today.slice(0, 7)) {
+    projection = projectSpending(data, monthExpenses, today);
+    projection.rate = total === 0 ? 0 : (total - projection.total) / total;
+  }
+  return {
+    count: list.length,
+    total: total,
+    spending: spending,
+    saved: saved,
+    rate: total === 0 ? 0 : saved / total,
+    projection: projection
+  };
+}
+
+/**
+ * How much the current month is on track to spend. Each expense this month
+ * (the phone's changes included) goes in one of three piles:
+ *   1. bills charged: tagged "Recurring" (every bill the 5am job adds), as they are
+ *   3. travel: a Travel category, as it is
+ *   4. everyday: everything else
+ * plus 2. bills to come: the recurring bills still due this month that the
+ * 5am job hasn't added yet (data.upcoming; the same bills as the Recurring
+ * tab's Next date in this month, so each bill counts once: as "to come"
+ * until the job adds it, then as "charged").
+ * Only everyday spending is stretched to the whole month:
+ *   5. everyday projected = everyday / days passed (counting today) x days in the month
+ * Projected spending = 1 + 2 + 3 + 5.
+ */
+function projectSpending(data, monthExpenses, today) {
+  const travelNames = data.categories
+    .filter(function (c) { return groupOfCategory(c) === TRAVEL_GROUP; })
+    .map(function (c) { return c.name; });
+  let billsCharged = 0;
+  let travel = 0;
+  let everyday = 0;
+  monthExpenses.forEach(function (e) {
+    if (String(e.tag || '').trim() === 'Recurring') billsCharged += e.amount;
+    else if (travelNames.indexOf(e.category) !== -1) travel += e.amount;
+    else everyday += e.amount;
+  });
+  const billsToCome = sumAmounts(data.upcoming);
+  const parts = today.split('-').map(Number);
+  const daysPassed = parts[2];
+  const daysInMonth = new Date(parts[0], parts[1], 0).getDate(); // day 0 = last day of the month before
+  const everydayProjected = everyday / daysPassed * daysInMonth;
+  return {
+    billsCharged: billsCharged,
+    billsToCome: billsToCome,
+    travel: travel,
+    everyday: everyday,
+    everydayProjected: everydayProjected,
+    total: billsCharged + billsToCome + travel + everydayProjected
+  };
+}
+
+// "$3,200 · saved 22%" for a past or future month; for the current month
+// "$3,200 · on track for 9%". Negative: "saved −15%", "on track for −15%".
+function incomeText(income) {
+  const rate = income.projection ? income.projection.rate : income.rate;
+  const pct = Math.round(rate * 100);
+  return formatWholeMoney(income.total) + ' · ' + (income.projection ? 'on track for ' : 'saved ') +
+    (pct < 0 ? '−' + (-pct) : pct) + '%';
 }
 
 /**
@@ -323,6 +427,10 @@ function renderDashboard(data, pending) {
     facts += '<div class="fact"><span>Travel ' + n.travel.year + '</span>' +
       '<span' + (over ? ' class="over"' : '') + '>' + formatWholeMoney(n.travel.spent) + ' of ' +
       formatWholeMoney(n.travel.budget) + '</span></div>';
+  }
+  // Income, under Rent and Travel. Hidden in a month with no income.
+  if (n.income.count > 0) {
+    facts += '<div class="fact"><span>Income</span><span>' + incomeText(n.income) + '</span></div>';
   }
   el('dash-facts').innerHTML = facts;
 }

@@ -480,6 +480,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
   <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
   <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>
+  <li>Income is a one-line fact under Travel (not drawn above), like the others: "Income" on the left, the month's income and a whole percentage on the right. The line is hidden in months with no income. Negative percentages show with a minus sign ("−15%").</li>
+  <li>Past and future months: "$3,200 · saved 22%", worked out the same way as the Cash flow section on the Sheet's Dashboard tab: (income − all spending) ÷ income, where all spending is every expense dated in the month, in every category (Rent and Travel too; upcoming bills don't count).</li>
+  <li>The current month (by the phone's date): "$5,000 · on track for 9%", a projection of how the month will end, so it won't match the Sheet's Cash flow. Projected spending = bills charged (this month's expenses tagged Recurring, as they are) + bills to come (recurring bills still due this month that the 5am job hasn't added, the same as the Recurring tab's Next date in this month) + Travel (this month's Travel expenses, as they are) + everyday spending (every other expense this month, including ones still on the phone) ÷ days passed (counting today) × days in the month. Only everyday spending is stretched. N = (income − projected spending) ÷ income, rounded to a whole number.</li>
   <li>At the very bottom (not drawn above): the app's version, like "v14", centered in small faint text (12 pt, secondary color at 50% opacity), so it's easy to tell which version the phone is running.</li>
 </ul>
 
