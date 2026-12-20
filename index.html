@@ -7,6 +7,13 @@
 
   <!-- Home screen: open full-screen like a normal app, named "Expenses". -->
   <link rel="manifest" href="manifest.json">
+  <!-- Icons. They're full squares: iOS rounds the corners itself.
+       - apple-touch-icon.png (180x180): the iPhone home-screen icon. iOS
+         takes it when the app is added to the home screen.
+       - icon.svg: the icon in the browser tab.
+       - icon-192.png and icon-512.png are in manifest.json (other phones). -->
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Expenses">
@@ -14,11 +21,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=31 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=32 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=31">
+  <link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -239,14 +246,14 @@
     <button type="button" id="undo-button">Undo</button>
   </div>
 
-  <script src="config.js?v=31"></script>
-  <script src="api.js?v=31"></script>
-  <script src="common.js?v=31"></script>
-  <script src="outbox.js?v=31"></script>
-  <script src="log.js?v=31"></script>
-  <script src="dashboard.js?v=31"></script>
-  <script src="category.js?v=31"></script>
-  <script src="app.js?v=31"></script>
-  <script src="update.js?v=31"></script>
+  <script src="config.js?v=32"></script>
+  <script src="api.js?v=32"></script>
+  <script src="common.js?v=32"></script>
+  <script src="outbox.js?v=32"></script>
+  <script src="log.js?v=32"></script>
+  <script src="dashboard.js?v=32"></script>
+  <script src="category.js?v=32"></script>
+  <script src="app.js?v=32"></script>
+  <script src="update.js?v=32"></script>
 </body>
 </html>
