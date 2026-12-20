@@ -16,8 +16,11 @@ const BUDGETS_TAB = 'Budgets';
 const EXP_COL = { date: 1, category: 2, description: 3, amount: 4, toPay: 5, tag: 6, id: 7 };
 const EXP_NUM_COLS = 7;
 
-// Income ID is in column E
-const INCOME_ID_COL = 5;
+// Income columns (1 = column A). Source is free text: the app offers
+// Paycheck, Bonus, Side income and Other, but the script accepts any.
+const INC_COL = { date: 1, source: 2, description: 3, amount: 4, id: 5 };
+const INC_NUM_COLS = 5;
+const INCOME_ID_COL = INC_COL.id; // E
 
 // Recurring columns. H (Next date) is a formula for me to look at:
 // the script reads A to G and only ever writes G (Last added).
@@ -36,13 +39,17 @@ const TRAVEL_BUDGET_COL = 4; // D
 // Categories whose Group (Budgets column B) is this count as travel.
 const TRAVEL_GROUP = 'Travel';
 
-// Deleted tab: a copy of every expense deleted from the app, so a row can be
-// put back by pasting it into Expenses. A Deleted on | B to H = Expenses A to G.
+// Deleted tab: a copy of every expense and income deleted from the app, so a
+// row can be put back by pasting it. A Deleted on | B to H = Expenses A to G
+// | I Kind ("Expense" or "Income"; blank on rows from before = Expense).
+// An income copy: B Date | C Source | D Description | E Amount | F, G blank
+// | H ID | I Income (to restore: copy B to E into the Income tab's A to D).
 // The script creates the tab the first time it's needed. Nothing reads it:
 // not the app, not the summary tabs.
 const DELETED_TAB = 'Deleted';
-const DELETED_HEADER = ['Deleted on', 'Date', 'Category', 'Description', 'Amount', 'To pay', 'Tag', 'ID'];
+const DELETED_HEADER = ['Deleted on', 'Date', 'Category', 'Description', 'Amount', 'To pay', 'Tag', 'ID', 'Kind'];
 const DELETED_ID_COL = 1 + EXP_COL.id; // H
+const DELETED_KIND_COL = 9;            // I
 
 
 // ----- Web app entry point -----
@@ -69,6 +76,11 @@ function doGet() {
  *   { "passcode": "...", "action": "delete", "id": "..." }
  *     (copies the row to the Deleted tab, then deletes it; alreadyGone: true
  *     if no row has that ID, so a retry after a lost reply is fine)
+ *   Income works the same way, on the Income tab:
+ *   { "passcode": "...", "action": "addIncome", "id": "...", "source": "Paycheck",
+ *     "amount": 1250, "date": "2026-12-20", "description": "December salary" }
+ *   { "passcode": "...", "action": "editIncome", "id": "...", ...the same fields }
+ *   { "passcode": "...", "action": "deleteIncome", "id": "..." }
  * The passcode goes in the body, not the URL, so it doesn't end up in logs.
  */
 function doPost(e) {
@@ -104,6 +116,23 @@ function doPost(e) {
         ' id=' + result.id);
       return jsonResponse(Object.assign({ ok: true }, result));
     }
+    if (data.action === 'addIncome') {
+      const income = addIncome(data);
+      console.log('doPost done: ' + (income.alreadyAdded ? 'already in the Sheet, nothing added' : 'added income') +
+        ' id=' + income.id);
+      return jsonResponse({ ok: true, income: income });
+    }
+    if (data.action === 'editIncome') {
+      const income = editIncome(data);
+      console.log('doPost done: edited income id=' + income.id);
+      return jsonResponse({ ok: true, income: income });
+    }
+    if (data.action === 'deleteIncome') {
+      const result = deleteIncome(data);
+      console.log('doPost done: ' + (result.alreadyGone ? 'not in the Sheet, nothing deleted' : 'deleted income') +
+        ' id=' + result.id);
+      return jsonResponse(Object.assign({ ok: true }, result));
+    }
     throw userError('Unknown action: ' + data.action);
   } catch (err) {
     console.error('doPost FAILED: action=' + data.action + (data.id ? ' id=' + data.id : '') +
@@ -127,10 +156,10 @@ function userError(message) {
   return err;
 }
 
-/** The error for an edit whose ID isn't in the Expenses tab. */
-function notFoundError() {
-  const err = userError("This expense isn't in the Sheet anymore (maybe it was deleted in the browser). " +
-    'Nothing was changed.');
+/** The error for an edit whose ID isn't in the tab ('expense' or 'income'). */
+function notFoundError(what) {
+  const err = userError('This ' + (what || 'expense') + " isn't in the Sheet anymore " +
+    '(maybe it was deleted in the browser). Nothing was changed.');
   err.notFound = true;
   return err;
 }
@@ -399,26 +428,236 @@ function deleteExpense(data) {
   }
 }
 
-/** True if column G of this Expenses row is exactly this ID. */
-function rowStillHasId(sheet, row, id) {
-  return String(sheet.getRange(row, EXP_COL.id).getValue()) === id;
+// ----- Income (the Income tab) -----
+// The same rules as expenses: rows are found by their ID (column E), every
+// change holds the script lock, the ID goes into a new row first, and the
+// row is written in one go and read back, with stray cell rules removed
+// before and after (A has the date rule; B to E have none).
+
+/** Adds one income row. A retry with the same ID adds nothing (alreadyAdded). */
+function addIncome(data) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const tz = Session.getScriptTimeZone();
+    const sheet = getTab(INCOME_TAB);
+    const id = checkId(data.id, false) || Utilities.getUuid();
+    let repairRow = null;
+    if (data.id != null && data.id !== '') {
+      const found = findRowById(sheet, id, INC_COL.id, INC_NUM_COLS);
+      if (found && isCompleteIncomeRow(found.values)) {
+        const existing = rowToIncome(found.values, tz);
+        existing.alreadyAdded = true;
+        return existing;
+      }
+      if (found) {
+        repairRow = found.row;
+        console.warn('Income row ' + found.row + ' has ID ' + id + ' but is incomplete (an earlier try failed). Completing it.');
+      }
+    }
+
+    const checked = checkIncome(data, id, tz);
+    const row = repairRow || nextEmptyRow(sheet); // looks at A to D: Date, Source, Description, Amount
+
+    // The ID on its own first, saved right away (see addExpenseLocked).
+    if (!repairRow) {
+      sheet.getRange(row, INC_COL.id).setValue(id);
+      SpreadsheetApp.flush();
+    }
+    writeIncomeRow(sheet, row, checked.date, checked.income);
+    return checked.income;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
- * Adds one row to the Deleted tab: the time now, then the Expenses row's
- * cells A to G as they were. Skips it if the Deleted tab already has the
- * same row (an earlier try that copied it but didn't get to delete it).
- * Reads the copy back to check it landed.
+ * Replaces the whole income row that has this ID (all 5 columns, in one
+ * write). If no row has the ID, nothing is written: notFound.
  */
-function copyToDeletedTab(values, id) {
+function editIncome(data) {
+  const id = checkId(data.id, true);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const tz = Session.getScriptTimeZone();
+    const sheet = getTab(INCOME_TAB);
+    const checked = checkIncome(data, id, tz); // the same checks as adding
+    const found = findRowById(sheet, id, INC_COL.id, INC_NUM_COLS);
+    if (!found) throw notFoundError('income');
+    console.log('Editing income row ' + found.row + '. Before: ' + JSON.stringify(rowToIncome(found.values, tz)));
+    if (!rowStillHasId(sheet, found.row, id, INC_COL.id)) {
+      throw new Error('Income row ' + found.row + ' moved while editing. It will be tried again.');
+    }
+    writeIncomeRow(sheet, found.row, checked.date, checked.income);
+    return checked.income;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Deletes the income row that has this ID. First it copies it to the Deleted
+ * tab with Kind "Income" (B Date | C Source | D Description | E Amount |
+ * F, G blank | H ID). If no row has the ID: alreadyGone.
+ */
+function deleteIncome(data) {
+  const id = checkId(data.id, true);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const tz = Session.getScriptTimeZone();
+    const sheet = getTab(INCOME_TAB);
+    const found = findRowById(sheet, id, INC_COL.id, INC_NUM_COLS);
+    if (!found) {
+      console.log('Delete income: no row has ID ' + id + '. Nothing to do.');
+      return { id: id, alreadyGone: true };
+    }
+    const income = rowToIncome(found.values, tz);
+    console.log('Deleting income row ' + found.row + ': ' + JSON.stringify(income));
+
+    const v = found.values;
+    copyToDeletedTab([
+      v[INC_COL.date - 1], v[INC_COL.source - 1], v[INC_COL.description - 1], v[INC_COL.amount - 1],
+      '', '', v[INC_COL.id - 1]
+    ], id, 'Income');
+
+    if (!rowStillHasId(sheet, found.row, id, INC_COL.id)) {
+      throw new Error('Income row ' + found.row + ' moved while deleting. It will be tried again.');
+    }
+    sheet.deleteRow(found.row);
+    SpreadsheetApp.flush();
+    return { id: id, deleted: income };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Checks what the app sent for an income (add and edit). Source: any text
+ * (the app offers Paycheck, Bonus, Side income, Other). Amount: a number
+ * other than 0. Date: 'yyyy-MM-dd', or today. Returns { date, income }.
+ */
+function checkIncome(data, id, tz) {
+  const source = String(data.source || '').trim();
+  if (source === '') throw userError('Pick a source.');
+  if (source.length > 60) throw userError('Source is too long (60 characters at most).');
+
+  const amount = Number(data.amount);
+  if (data.amount === '' || data.amount == null || !isFinite(amount) || amount === 0) {
+    throw userError('Amount must be a number other than 0.');
+  }
+
+  const dateText = data.date ? String(data.date) : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const date = parseDate(dateText);
+
+  return {
+    date: date,
+    income: {
+      id: id,
+      date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'),
+      source: source,
+      description: String(data.description || '').trim(),
+      amount: roundCents(amount)
+    }
+  };
+}
+
+/**
+ * Writes a whole Income row (A to E) in one go, saves it, and reads it back.
+ * Throws if a cell didn't land, so the app tries again (writing the same row
+ * twice gives the same result). Stray cell rules on B to E are removed
+ * before and after writing.
+ */
+function writeIncomeRow(sheet, row, date, income) {
+  clearStrayRules(sheet, row, 'before writing', INCOME_NO_RULE_COLS);
+  sheet.getRange(row, 1, 1, INC_NUM_COLS).setValues([[
+    date,               // A Date (a real date)
+    income.source,      // B Source
+    income.description, // C Description
+    income.amount,      // D Amount (a number)
+    income.id           // E ID
+  ]]);
+  SpreadsheetApp.flush();
+
+  const written = sheet.getRange(row, 1, 1, INC_NUM_COLS).getValues()[0];
+  if (!isCompleteIncomeRow(written) || String(written[INC_COL.id - 1]) !== income.id ||
+      written[INC_COL.amount - 1] !== income.amount ||
+      String(written[INC_COL.source - 1]) !== income.source ||
+      String(written[INC_COL.description - 1]) !== income.description) {
+    throw new Error('Income row ' + row + ' was not saved completely. It will be tried again.');
+  }
+
+  // Looks only: if this fails, the row is still complete, so just log it.
+  try {
+    clearStrayRules(sheet, row, 'after writing', INCOME_NO_RULE_COLS);
+  } catch (err) {
+    console.warn('Income row ' + row + ' saved, but its cell rules could not be checked: ' + err.message);
+  }
+}
+
+/** True if an Income row (cells A to E) has a real date, a source, an amount and an ID. */
+function isCompleteIncomeRow(values) {
+  return values[INC_COL.date - 1] instanceof Date &&
+    String(values[INC_COL.source - 1]).trim() !== '' &&
+    typeof values[INC_COL.amount - 1] === 'number' &&
+    String(values[INC_COL.id - 1]).trim() !== '';
+}
+
+/** One Income row (an array of cells) as an object the app understands. */
+function rowToIncome(row, tz) {
+  const date = row[INC_COL.date - 1];
+  return {
+    id: String(row[INC_COL.id - 1]),
+    date: date instanceof Date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : String(date),
+    source: String(row[INC_COL.source - 1]),
+    description: String(row[INC_COL.description - 1]),
+    amount: Number(row[INC_COL.amount - 1]) || 0
+  };
+}
+
+/** That month's income ('2026-12'), newest first. Fills in missing IDs first. */
+function getMonthIncome(month, tz) {
+  const sheet = getTab(INCOME_TAB);
+  fillMissingIds(sheet, INC_COL.id);
+  const income = [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    sheet.getRange(2, 1, lastRow - 1, INC_NUM_COLS).getValues().forEach(function (row) {
+      if (!(row[INC_COL.date - 1] instanceof Date)) return; // only real dates count
+      const item = rowToIncome(row, tz);
+      if (item.date.slice(0, 7) === month) income.push(item);
+    });
+  }
+  income.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  return income;
+}
+
+
+/** True if this row's ID cell (Expenses G by default) is exactly this ID. */
+function rowStillHasId(sheet, row, id, idCol) {
+  return String(sheet.getRange(row, idCol || EXP_COL.id).getValue()) === id;
+}
+
+/**
+ * Adds one row to the Deleted tab: the time now, then seven cells in the
+ * Expenses layout (B to H), then the Kind (I): 'Expense' or 'Income'. For
+ * income, deleteIncome puts its cells in that layout first.
+ * Skips it if the Deleted tab already has the same row (an earlier try that
+ * copied it but didn't get to delete it). Reads the copy back to check it
+ * landed.
+ */
+function copyToDeletedTab(values, id, kind) {
+  kind = kind || 'Expense';
   const tab = getDeletedTab();
   const lastRow = tab.getLastRow();
   if (lastRow >= 2) {
     const copies = tab.getRange(2, DELETED_ID_COL, lastRow - 1, 1)
       .createTextFinder(id).matchEntireCell(true).matchCase(true).findAll();
     const alreadyCopied = copies.some(function (cell) {
-      const copy = tab.getRange(cell.getRow(), 2, 1, EXP_NUM_COLS).getValues()[0];
-      return sameCells(copy, values);
+      const copy = tab.getRange(cell.getRow(), 2, 1, EXP_NUM_COLS + 1).getValues()[0];
+      const copyKind = String(copy.pop()) || 'Expense'; // blank = an expense, from before Kind
+      return copyKind === kind && sameCells(copy, values);
     });
     if (alreadyCopied) {
       console.log('Deleted tab already has this row (from an earlier try). Not copying it again.');
@@ -427,10 +666,10 @@ function copyToDeletedTab(values, id) {
   }
 
   const row = lastRow + 1;
-  tab.getRange(row, 1, 1, 1 + EXP_NUM_COLS).setValues([[new Date()].concat(values)]);
+  tab.getRange(row, 1, 1, EXP_NUM_COLS + 2).setValues([[new Date()].concat(values, [kind])]);
   SpreadsheetApp.flush();
-  const copy = tab.getRange(row, 2, 1, EXP_NUM_COLS).getValues()[0];
-  if (!sameCells(copy, values)) {
+  const copy = tab.getRange(row, 2, 1, EXP_NUM_COLS + 1).getValues()[0];
+  if (String(copy.pop()) !== kind || !sameCells(copy, values)) {
     throw new Error('The copy on the Deleted tab did not save. Nothing was deleted. It will be tried again.');
   }
 }
@@ -444,12 +683,24 @@ function sameCells(a, b) {
 }
 
 /**
- * The Deleted tab. Creates it (at the end, with a header row) if it's missing.
+ * The Deleted tab. Creates it (at the end, with a header row) if it's
+ * missing. On a tab from before the Kind column, it adds "Kind" to I1.
  */
 function getDeletedTab() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   let tab = spreadsheet.getSheetByName(DELETED_TAB);
-  if (tab) return tab;
+  if (tab) {
+    if (tab.getMaxColumns() < DELETED_KIND_COL) {
+      tab.insertColumnsAfter(tab.getMaxColumns(), DELETED_KIND_COL - tab.getMaxColumns());
+    }
+    const kindHeader = tab.getRange(1, DELETED_KIND_COL);
+    if (kindHeader.getValue() === '') {
+      kindHeader.setValue('Kind').setFontWeight('bold');
+      SpreadsheetApp.flush();
+      console.log('Added the Kind column (I) to the ' + DELETED_TAB + ' tab.');
+    }
+    return tab;
+  }
 
   tab = spreadsheet.insertSheet(DELETED_TAB, spreadsheet.getNumSheets());
   tab.getRange(1, 1, 1, DELETED_HEADER.length).setValues([DELETED_HEADER]).setFontWeight('bold');
@@ -480,13 +731,17 @@ function setRowRules(sheet, row) {
 }
 
 /**
- * Removes any cell rule from C Description, D Amount, F Tag and G ID on one
- * row (those columns should have none). Each one found is logged first, with
- * when it was found ('before writing' or 'after writing'), so Executions
- * shows where stray rules turn up.
+ * Removes any cell rule from the columns of one row that should have none,
+ * and logs each one found first, with when it was found ('before writing' or
+ * 'after writing'), so Executions shows where stray rules turn up.
+ * Expenses (the default): C Description, D Amount, F Tag, G ID.
+ * Income (pass INCOME_NO_RULE_COLS): B Source, C Description, D Amount, E ID.
  */
-function clearStrayRules(sheet, row, when) {
-  const noRuleColumns = [EXP_COL.description, EXP_COL.amount, EXP_COL.tag, EXP_COL.id];
+const EXPENSE_NO_RULE_COLS = [EXP_COL.description, EXP_COL.amount, EXP_COL.tag, EXP_COL.id];
+const INCOME_NO_RULE_COLS = [INC_COL.source, INC_COL.description, INC_COL.amount, INC_COL.id];
+
+function clearStrayRules(sheet, row, when, columns) {
+  const noRuleColumns = columns || EXPENSE_NO_RULE_COLS;
   noRuleColumns.forEach(function (col) {
     const cell = sheet.getRange(row, col);
     const rule = cell.getDataValidation();
@@ -500,16 +755,19 @@ function clearStrayRules(sheet, row, when) {
 }
 
 /**
- * Looks for this ID in column G. Returns { row, values } (the row number and
- * its cells A to G), or null if it isn't there.
+ * Looks for this ID in the ID column (Expenses G by default; for the Income
+ * tab pass INC_COL.id and INC_NUM_COLS). Returns { row, values } (the row
+ * number and its cells from A), or null if it isn't there.
  */
-function findRowById(sheet, id) {
+function findRowById(sheet, id, idCol, numCols) {
+  idCol = idCol || EXP_COL.id;
+  numCols = numCols || EXP_NUM_COLS;
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return null;
-  const cell = sheet.getRange(2, EXP_COL.id, lastRow - 1, 1)
+  const cell = sheet.getRange(2, idCol, lastRow - 1, 1)
     .createTextFinder(id).matchEntireCell(true).matchCase(true).findNext();
   if (!cell) return null;
-  return { row: cell.getRow(), values: sheet.getRange(cell.getRow(), 1, 1, EXP_NUM_COLS).getValues()[0] };
+  return { row: cell.getRow(), values: sheet.getRange(cell.getRow(), 1, 1, numCols).getValues()[0] };
 }
 
 /**
@@ -562,6 +820,7 @@ function nextEmptyRow(sheet) {
  * Everything the app needs for one month ('2026-12'; blank = this month):
  * - categories: the Budgets tab
  * - expenses: that month's expenses, newest first
+ * - income: that month's income (the Income tab), newest first
  * - upcoming: recurring bills due that month that haven't been added yet,
  *   soonest first (due date after Last added and not after Last date)
  * - travel: that year's travel budget (Travel Budget tab, or null if the year
@@ -612,6 +871,7 @@ function readMonth(month) {
     today: today,
     categories: categories,
     expenses: expenses,
+    income: getMonthIncome(month, tz),
     upcoming: getUpcomingBills(month, tz),
     travel: {
       year: Number(year),
@@ -1176,6 +1436,9 @@ function editAndDeleteSteps(id) {
   const deletedTab = getDeletedTab();
   check('5. Deleted', !!result.deleted && current(id) === null);
   check('5. One copy on the Deleted tab', rowsWithId(deletedTab, DELETED_ID_COL, id) === 1);
+  const copyCell = deletedTab.getRange('H:H').createTextFinder(id).matchEntireCell(true).findNext();
+  check('5. The copy says Kind "Expense"', !!copyCell &&
+    deletedTab.getRange(copyCell.getRow(), DELETED_KIND_COL).getValue() === 'Expense');
 
   // 6. Deleting again (like a retry after a lost reply): nothing happens.
   const again = deleteExpense({ id: id });
@@ -1190,6 +1453,127 @@ function editAndDeleteSteps(id) {
     check('7. Edit of a missing ID rejected', err.notFound === true, err.message);
   }
   check('7. No row came back', current(id) === null);
+}
+
+// Adds a test income, sends it again (a retry), edits it, tries a bad edit,
+// checks that reading the month returns it, then deletes it. Every line
+// should start with PASS.
+// Afterwards: no test row on the Income tab, and ONE test row on the Deleted
+// tab with Kind "Income". Delete that copy by hand once you've looked at it.
+// If a step fails halfway, the test still deletes its row from Income.
+function testIncome() {
+  const id = 'test-' + Utilities.getUuid();
+  try {
+    incomeSteps(id);
+  } finally {
+    const sheet = getTab(INCOME_TAB);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const leftover = findRowById(sheet, id, INC_COL.id, INC_NUM_COLS);
+      if (leftover && rowStillHasId(sheet, leftover.row, id, INC_COL.id)) {
+        sheet.deleteRow(leftover.row);
+        SpreadsheetApp.flush();
+        Logger.log('Cleaned up: a step failed, so the test deleted its row ' + leftover.row + ' from Income.');
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+}
+
+// The steps of testIncome.
+function incomeSteps(id) {
+  const tz = Session.getScriptTimeZone();
+  const sheet = getTab(INCOME_TAB);
+  function check(label, ok, detail) {
+    Logger.log((ok ? 'PASS ' : 'FAIL ') + label + (detail ? ' (' + detail + ')' : ''));
+  }
+  function current() {
+    const found = findRowById(sheet, id, INC_COL.id, INC_NUM_COLS);
+    return found ? rowToIncome(found.values, tz) : null;
+  }
+  function rowsWithId(tab, col) {
+    return tab.getRange(1, col, Math.max(tab.getLastRow(), 1), 1)
+      .createTextFinder(id).matchEntireCell(true).findAll().length;
+  }
+  const yesterday = Utilities.formatDate(new Date(Date.now() - 24 * 60 * 60 * 1000), tz, 'yyyy-MM-dd');
+
+  // 1. Add, then the same again (like the app retrying after a lost reply).
+  addIncome({ id: id, source: 'Paycheck', amount: 1.23, description: 'Test income (delete me)' });
+  check('1. Added the test income', current() !== null);
+  const retry = addIncome({ id: id, source: 'Paycheck', amount: 1.23, description: 'Test income (delete me)' });
+  check('1. A retry adds nothing', retry.alreadyAdded === true && rowsWithId(sheet, INC_COL.id) === 1);
+
+  // 2. Edit every field.
+  editIncome({ id: id, source: 'Bonus', amount: 4.56, date: yesterday, description: 'Test income, changed (delete me)' });
+  const e = current();
+  check('2. Every field changed', e.source === 'Bonus' && e.amount === 4.56 && e.date === yesterday &&
+    e.description === 'Test income, changed (delete me)', JSON.stringify(e));
+  check('2. Still one row with this ID', rowsWithId(sheet, INC_COL.id) === 1);
+
+  // 3. Bad edits are rejected and change nothing.
+  [{ id: id, source: 'Bonus', amount: 0 }, { id: id, source: '', amount: 5 }].forEach(function (bad) {
+    try {
+      editIncome(bad);
+      check('3. Bad edit rejected', false, 'NOT rejected: ' + JSON.stringify(bad));
+    } catch (err) {
+      check('3. Bad edit rejected', true, err.message);
+    }
+  });
+  check('3. Row unchanged after the bad edits', JSON.stringify(current()) === JSON.stringify(e));
+
+  // 4. Reading the month returns it.
+  const month = readMonth(yesterday.slice(0, 7));
+  const listed = (month.income || []).filter(function (i) { return i.id === id; })[0];
+  check('4. readMonth lists it under income', !!listed && listed.amount === 4.56 && listed.source === 'Bonus');
+
+  // 5. Delete: copied to the Deleted tab with Kind "Income", gone from Income.
+  const result = deleteIncome({ id: id });
+  const deletedTab = getDeletedTab();
+  check('5. Deleted', !!result.deleted && current() === null);
+  check('5. One copy on the Deleted tab', rowsWithId(deletedTab, DELETED_ID_COL) === 1);
+  const copyCell = deletedTab.getRange('H:H').createTextFinder(id).matchEntireCell(true).findNext();
+  const copy = copyCell ? deletedTab.getRange(copyCell.getRow(), 1, 1, DELETED_KIND_COL).getValues()[0] : [];
+  check('5. The copy: Source in C, Amount in E, F and G blank, Kind "Income"',
+    copy[2] === 'Bonus' && copy[4] === 4.56 && copy[5] === '' && copy[6] === '' && copy[8] === 'Income',
+    JSON.stringify(copy.slice(1)));
+
+  // 6. Deleting again: nothing happens.
+  const again = deleteIncome({ id: id });
+  check('6. Second delete says alreadyGone', again.alreadyGone === true);
+  check('6. Still one copy on the Deleted tab', rowsWithId(deletedTab, DELETED_ID_COL) === 1);
+
+  // 7. Editing an ID that isn't there: a clear error, nothing written.
+  try {
+    editIncome({ id: id, source: 'Bonus', amount: 1 });
+    check('7. Edit of a missing ID rejected', false, 'it was NOT rejected');
+  } catch (err) {
+    check('7. Edit of a missing ID rejected', err.notFound === true, err.message);
+  }
+  check('7. No row came back', current() === null);
+}
+
+// Pretends to be the app sending income requests. Changes nothing in the
+// Sheet (it only uses an ID that isn't there). Logs each reply.
+function testDoPostIncome() {
+  const passcode = PropertiesService.getScriptProperties().getProperty('PASSCODE');
+  function send(body) {
+    return doPost({ postData: { contents: JSON.stringify(body) } }).getContent();
+  }
+  const missing = 'missing-' + Utilities.getUuid();
+
+  Logger.log('1. addIncome with a wrong passcode (should be ok: false, badPasscode: true):');
+  Logger.log(send({ passcode: 'wrong', action: 'addIncome', source: 'Paycheck', amount: 1 }));
+  Logger.log('2. addIncome with no source (should be ok: false, Pick a source):');
+  Logger.log(send({ passcode: passcode, action: 'addIncome', amount: 1 }));
+  Logger.log("3. editIncome an ID that isn't there (should be ok: false, notFound: true, \"This income isn't...\"):");
+  Logger.log(send({ passcode: passcode, action: 'editIncome', id: missing, source: 'Paycheck', amount: 1 }));
+  Logger.log("4. deleteIncome an ID that isn't there (should be ok: true, alreadyGone: true):");
+  Logger.log(send({ passcode: passcode, action: 'deleteIncome', id: missing }));
+  Logger.log('5. Read this month (should include "income":[...], empty if there is none):');
+  const reply = JSON.parse(send({ passcode: passcode, action: 'month' }));
+  Logger.log('ok: ' + reply.ok + ', income entries: ' + (reply.income ? reply.income.length : 'MISSING'));
 }
 
 // Looks for which write puts a stray rule on a row's Description (or another
