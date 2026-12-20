@@ -10,8 +10,10 @@
 //
 // The same page is the Edit expense page: tapping a row under "Spent" on an
 // Expense list opens it with that expense filled in (openEdit), titled
-// "Edit expense", with "Save changes" and a trash icon. Edits are never kept
-// as a draft: leaving the page, or 30 minutes away, drops them.
+// "Edit expense", with "Save changes" and a trash icon. A row on the income
+// list opens it as Edit income (openEditIncome), in Income mode. Neither has
+// the switch. Edits are never kept as a draft: leaving the page, or 30
+// minutes away, drops them.
 //
 // el, todayText, dateLabel and formatMoney are in common.js.
 // Sending to the Sheet is done by the outbox (outbox.js).
@@ -45,7 +47,8 @@ let mode = 'expense';      // 'expense' or 'income' (the switch under the amount
 let selectedCategory = '';
 let selectedSource = '';
 let dateTouched = false;   // true if you picked a date other than today
-let editing = null;        // the expense being edited, or null on Log expense
+let editing = null;        // the expense (or income) being edited, or null on Log expense
+let editingKind = 'expense'; // what's being edited: 'expense' or 'income'
 // An old row can have a negative amount (a refund, from before Refund was
 // dropped). Editing it shows "−$12.00" in green and keeps it negative.
 let amountSign = 1;
@@ -107,11 +110,15 @@ function onKindTap(newMode) {
  */
 function openEdit(expense) {
   editing = expense; // first, so nothing below saves the form as a draft
+  editingKind = 'expense';
   amountSign = expense.amount < 0 ? -1 : 1;
   setMode('expense');
+  selectedSource = '';
+  markSources();
   el('kind-switch').hidden = true; // no Expense | Income switch on Edit
   el('log-title').textContent = 'Edit expense';
   el('log-delete').hidden = false;
+  el('log-delete').setAttribute('aria-label', 'Delete expense');
   el('amount').classList.toggle('negative', amountSign < 0);
 
   selectedCategory = expense.category;
@@ -126,7 +133,38 @@ function openEdit(expense) {
   showMessage('');
 }
 
-// True while the page is Edit expense.
+/**
+ * Opens the page as Edit income: Income mode (green amount, source tiles,
+ * Description and Date), titled "Edit income", with "Save changes" and the
+ * trash icon, and no switch. A source that isn't one of the 4 tiles (typed
+ * by hand in the Sheet) shows no tile picked, and is kept unless you tap one.
+ */
+function openEditIncome(income) {
+  editing = income; // first, so nothing below saves the form as a draft
+  editingKind = 'income';
+  amountSign = income.amount < 0 ? -1 : 1;
+  setMode('income');
+  el('kind-switch').hidden = true;
+  el('log-title').textContent = 'Edit income';
+  el('log-delete').hidden = false;
+  el('log-delete').setAttribute('aria-label', 'Delete income');
+  el('amount').classList.toggle('negative', amountSign < 0);
+
+  selectedCategory = '';
+  markSelected();
+  selectedSource = income.source;
+  markSources();
+  el('amount').value = amountPrefix() + Math.abs(income.amount).toFixed(2);
+  setDate(income.date);
+  dateTouched = false;
+  el('description').value = income.description || '';
+  el('tag').value = '';
+  el('to-pay').checked = false;
+  updateSaveButton();
+  showMessage('');
+}
+
+// True while the page is Edit expense or Edit income.
 function isEditing() {
   return editing !== null;
 }
@@ -136,6 +174,7 @@ function isEditing() {
 function leaveLog() {
   document.activeElement.blur(); // close the keypad
   editing = null;
+  editingKind = 'expense';
   amountSign = 1;
   el('log-delete').hidden = true;
   el('kind-switch').hidden = false;
@@ -419,6 +458,24 @@ function sameExpense(a, b) {
     x.date === y.date && x.description === y.description && x.tag === y.tag && x.toPay === y.toPay;
 }
 
+// Just the values the Sheet keeps for an income (no ID).
+function incomeValues(i) {
+  return {
+    source: i.source,
+    amount: i.amount,
+    date: i.date,
+    description: String(i.description || '').trim()
+  };
+}
+
+// True if two incomes have the same values (amounts compared in cents).
+function sameIncome(a, b) {
+  const x = incomeValues(a);
+  const y = incomeValues(b);
+  return x.source === y.source && Math.round(x.amount * 100) === Math.round(y.amount * 100) &&
+    x.date === y.date && x.description === y.description;
+}
+
 function saveExpense(event) {
   event.preventDefault(); // stop the browser from reloading the page
 
@@ -437,12 +494,21 @@ function saveExpense(event) {
       showMessage('Type an amount, like 12.34.');
       return;
     }
-    outboxAdd({
+    const income = {
       source: selectedSource,
-      amount: incomeAmount,
+      amount: amountSign * incomeAmount,
       date: el('date').value || todayText(),
       description: el('description').value.trim()
-    }, 'income');
+    };
+    // Edit income: like Edit expense, the change goes through the outbox and
+    // you go back to the income list. Nothing changed: nothing is sent.
+    if (editing) {
+      if (!sameIncome(editing, income)) outboxEdit(editing.id, income, incomeValues(editing), 'income');
+      leaveLog();
+      if (logOnEditDone) logOnEditDone();
+      return;
+    }
+    outboxAdd(income, 'income');
     showSaved(); // stays on Log income, ready for the next one
     return;
   }
@@ -505,18 +571,19 @@ el('kind-income').addEventListener('click', function () { onKindTap('income'); }
 // Typing in any box (or flipping the switch) updates the draft.
 el('expense-form').addEventListener('input', saveDraft);
 el('expense-form').addEventListener('change', saveDraft);
-// The trash icon on Edit expense: delete it (no pop-up), and go back to the
-// list, where it's already gone. A bar at the bottom offers Undo for 5
-// seconds; only then is the delete sent (outbox.js). Anything changed on the
-// form is ignored: it's the expense as it was that gets deleted.
-// (The list is shown first, so the Undo bar can sit just above its Total
-// spent line.)
+// The trash icon on Edit expense or Edit income: delete it (no pop-up), and
+// go back to the list, where it's already gone. A bar at the bottom offers
+// Undo for 5 seconds; only then is the delete sent (outbox.js). Anything
+// changed on the form is ignored: it's the entry as it was that gets
+// deleted. (The list is shown first, so the Undo bar can sit just above its
+// Total line.)
 el('log-delete').addEventListener('click', function () {
   if (!editing) return;
-  const expense = editing;
+  const entry = editing;
+  const kind = editingKind;
   leaveLog();
   if (logOnEditDone) logOnEditDone();
-  outboxDeleteExpense(expense.id, expenseValues(expense));
+  outboxDeleteExpense(entry.id, kind === 'income' ? incomeValues(entry) : expenseValues(entry), kind);
 });
 el('date').addEventListener('change', onDateChange);
 el('date').addEventListener('input', onDateChange);

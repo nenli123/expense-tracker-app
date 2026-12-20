@@ -149,18 +149,20 @@ function renderExpenseList(categoryName, data, pending) {
  * One income row: the description (or the source, if there's none), with
  * the date under it ("Dec 15 · Paycheck"; just "Dec 15" when the source is
  * already the name), and the amount on the right.
+ * It's a button: tapping it opens Edit income (app.js finds the income by
+ * its data-id; data-kind tells it apart from an expense).
  */
 function incomeRowHtml(item) {
   const description = String(item.description || '').trim();
   const name = description || item.source;
   const meta = shortDate(item.date) + (description ? ' · ' + item.source : '');
-  return '<div class="exp">' +
+  return '<button type="button" class="exp tap" data-id="' + escapeHtml(item.id) + '" data-kind="income">' +
     '<span class="exp-text">' +
       '<span class="exp-name">' + escapeHtml(name) + '</span>' +
       '<span class="exp-date">' + escapeHtml(meta) + '</span>' +
     '</span>' +
     '<span class="exp-amt">' + formatMoney(item.amount) + '</span>' +
-    '</div>';
+    '</button>';
 }
 
 /**

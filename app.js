@@ -105,6 +105,16 @@ function openEditPage(id) {
   openEdit(expense);
 }
 
+// Tapping a row on the income list: open it on Edit income, the same way.
+function openEditIncomePage(id) {
+  const data = monthCache[shownMonth];
+  if (!data) return;
+  const income = incomeForMonth(data, changesOnPhone(data)).find(function (i) { return i.id === id; });
+  if (!income) return;
+  showView('log');
+  openEditIncome(income);
+}
+
 /**
  * Back one level (the swipe from the left edge):
  * - Log expense or Edit expense -> the page that opened it (anything
@@ -365,11 +375,13 @@ el('dash-cards').addEventListener('click', function (event) {
   });
 });
 
-// Tapping a row under "Spent" on an Expense list ("Coming up" rows have no
-// data-id, so they do nothing).
+// Tapping a row under "Spent" on an Expense list, or a row on the income
+// list ("Coming up" rows have no data-id, so they do nothing).
 el('list-items').addEventListener('click', function (event) {
   const row = event.target.closest('[data-id]');
-  if (row) openEditPage(row.dataset.id);
+  if (!row) return;
+  if (row.dataset.kind === 'income') openEditIncomePage(row.dataset.id); // a row on the income list
+  else openEditPage(row.dataset.id);
 });
 
 // The phone got its internet back: read the shown month again, which also

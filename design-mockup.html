@@ -509,6 +509,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The summary is screen 3's without the ring (income has no budget): "Income" (34 pt), the month's total (26 pt), and under it the Income line's percentage: "On track for 9%" for the current month, "Saved $900 · 28%" for other months (nothing under the total in a month with no income).</li>
   <li>"Received": the month's income, newest first, as Expense list rows: the description (or the source if there's none) and under it "Dec 15 · Paycheck" (just "Dec 15" when the source is already the name), the amount on the right. "Nothing yet" when empty. Income still on the phone shows too.</li>
   <li>"Total income" is pinned at the bottom, like "Total spent".</li>
+  <li>Tapping a row opens it on Edit income (below); pressing it shades the row lightly.</li>
 </ul>
 
 <h3>Screen 4: Log expense</h3>
@@ -544,6 +545,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>An old row with a negative amount shows its amount as "−$12.00" in green, and stays negative when saved.</li>
   <li>Save changes and the trash icon both go straight back to the list the row came from, with the numbers already updated. The house icon goes to the Dashboard and the edge swipe back to the list; both drop the changes.</li>
   <li>Deleting asks nothing first (no pop-ups anywhere in the app). The Undo bar (below) offers to take it back.</li>
+  <li>Edit income works the same way, opened from a row on the income list: screen 5 (green amount, source tiles, Description and Date) titled "Edit income", with the trash icon, no switch, and "Save changes". A source that isn't one of the 4 tiles (typed in the Sheet by hand) shows no tile picked and is kept unless you tap one. A deleted income is copied to the Sheet's Deleted tab with Kind "Income".</li>
 </ul>
 
 <h3>Undo bar</h3>
