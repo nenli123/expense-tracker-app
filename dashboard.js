@@ -46,15 +46,20 @@ function monthlyCategoriesIn(categories, group) {
  *   they were made (app.js, changesOnPhone). Each is { type: 'add', 'edit'
  *   or 'delete', id (the expense's ID), expense (its values now), before (an
  *   edit or delete: its values when you opened it) }.
+ * kind: 'expense' (the default) or 'income': only changes of that kind count.
  * Returns { latest, before }, both by expense ID:
  * - latest: each expense as it is now on this phone (null if deleted)
  * - before: for an edited or deleted expense the Sheet already had, how it
  *   was before the first of these changes
  */
-function pendingChanges(pending) {
+function pendingChanges(pending, kind) {
+  // Only changes of one kind: expenses (the default) or income. Changes from
+  // before income existed have no kind: they're expenses.
+  const wanted = kind === 'income' ? 'income' : 'expense';
   const latest = {};
   const before = {};
   pending.forEach(function (p) {
+    if ((p.kind === 'income' ? 'income' : 'expense') !== wanted) return;
     if (p.type !== 'add' && !(p.id in latest)) before[p.id] = p.before;
     latest[p.id] = p.type === 'delete' ? null : Object.assign({}, p.expense, { id: p.id });
   });

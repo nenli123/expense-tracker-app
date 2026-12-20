@@ -425,18 +425,25 @@ function saveExpense(event) {
   // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
 
-  // Log income: saving comes in the next step (step 3). For now it only
-  // checks the form.
+  // Log income: goes to the Income tab through the outbox, the same way as
+  // an expense (instant "Saved ✓", works with no internet).
   if (mode === 'income') {
     if (!selectedSource) {
       showMessage('Pick a source.');
       return;
     }
-    if (parseAmount(el('amount').value) === null) {
+    const incomeAmount = parseAmount(el('amount').value);
+    if (incomeAmount === null) {
       showMessage('Type an amount, like 12.34.');
       return;
     }
-    showMessage('Saving income comes in the next step.');
+    outboxAdd({
+      source: selectedSource,
+      amount: incomeAmount,
+      date: el('date').value || todayText(),
+      description: el('description').value.trim()
+    }, 'income');
+    showSaved(); // stays on Log income, ready for the next one
     return;
   }
 
@@ -472,10 +479,14 @@ function saveExpense(event) {
   // The expense is kept on this phone and sent to the Sheet in the background,
   // so "Saved ✓" shows straight away. See outbox.js.
   outboxAdd(expense);
-  lastSavedAt = Date.now();
+  showSaved();
+}
 
-  // Stay on this page, cleared and ready for the next expense. The keyboard
-  // closes so you can see "Saved ✓"; tap the amount to type the next one.
+// After Save (expense or income): stay on this page, in the same mode,
+// cleared and ready for the next one. The keyboard closes so you can see
+// "Saved ✓"; tap the amount to type the next one.
+function showSaved() {
+  lastSavedAt = Date.now();
   document.activeElement.blur();
   showMessage('');
   resetForm();

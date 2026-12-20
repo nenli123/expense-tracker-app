@@ -1,5 +1,5 @@
-// The outbox: expenses saved on this phone that haven't reached the Sheet yet,
-// and changes to expenses (Edit expense) that haven't reached it yet.
+// The outbox: expenses and income saved on this phone that haven't reached
+// the Sheet yet, and changes to them (Edit expense) that haven't reached it yet.
 //
 // How it works:
 // 1. Save puts the expense in the outbox (kept in localStorage, so it survives
@@ -44,7 +44,12 @@ let outboxHoldTimer = null;  // sends a delete when its 5 seconds are up
 let outboxOptions = {};
 
 // Each item looks like:
-//   { id, type, expenseId, expense, before, notBefore, savedAt, failures, error, problem }
+//   { id, kind, type, expenseId, expense, before, notBefore, savedAt, failures, error, problem }
+//   kind:     'expense' or 'income' (items from before income had no kind:
+//             expenses). Income goes to the Income tab (addIncome,
+//             editIncome, deleteIncome); "expense" in the names below then
+//             means the income entry, and its values are date, source,
+//             description and amount.
 //   type:     'add' (a new expense; items from before edits had no type),
 //             'edit' (new values for an expense) or 'delete'
 //   id:       the item's own ID. For an add, it's also the expense's ID.
@@ -64,17 +69,34 @@ function itemType(item) {
   return item.type || 'add';
 }
 
-// The ID of the expense an item is about.
+function itemKind(item) {
+  return item.kind === 'income' ? 'income' : 'expense';
+}
+
+// The ID of the expense (or income) an item is about.
 function expenseIdOf(item) {
   return itemType(item) === 'add' ? item.id : item.expenseId;
 }
 
+// What the Apps Script calls each kind of item: 'add', 'editIncome'...
+function backendAction(item) {
+  const type = itemType(item);
+  return itemKind(item) === 'income' ? type + 'Income' : type;
+}
+
 /**
  * An item as a change the pages can count (see pendingChanges in
- * dashboard.js): { key, type, id (the expense's ID), expense, before }.
+ * dashboard.js): { key, kind, type, id (the expense's ID), expense, before }.
  */
 function outboxChange(item) {
-  return { key: item.id, type: itemType(item), id: expenseIdOf(item), expense: item.expense, before: item.before };
+  return { key: item.id, kind: itemKind(item), type: itemType(item), id: expenseIdOf(item),
+    expense: item.expense, before: item.before };
+}
+
+// The name to show for an item: the description, or else the category
+// (or the source, for income).
+function itemName(values) {
+  return values.description || values.category || values.source || '';
 }
 
 function outboxItems() {
@@ -107,10 +129,12 @@ function newId() {
 
 // ----- Adding and sending -----
 
-// Puts an expense in the outbox and starts sending it.
-function outboxAdd(expense) {
+// Puts an expense (or, with kind 'income', an income entry) in the outbox
+// and starts sending it.
+function outboxAdd(expense, kind) {
   const items = outboxItems();
-  items.push({ id: newId(), expense: expense, savedAt: Date.now(), failures: 0, error: '', problem: false });
+  items.push({ id: newId(), kind: kind === 'income' ? 'income' : 'expense', expense: expense,
+    savedAt: Date.now(), failures: 0, error: '', problem: false });
   writeOutbox(items);
   // Look again just after 10 seconds: if it still hasn't gone, show the line.
   setTimeout(renderOutbox, SHOW_AFTER_MS + 500);
@@ -123,8 +147,9 @@ function outboxAdd(expense) {
  * If this expense's latest item is still waiting (not being sent right now),
  * that item gets the new values: a new expense then reaches the Sheet once,
  * already changed. Otherwise a new 'edit' item goes at the end.
+ * kind: 'expense' (the default) or 'income'.
  */
-function outboxEdit(expenseId, expense, before) {
+function outboxEdit(expenseId, expense, before, kind) {
   const items = outboxItems();
   const last = items.filter(function (i) { return expenseIdOf(i) === expenseId; }).pop();
   if (last && last.id !== outboxInFlight && itemType(last) !== 'delete') {
@@ -134,7 +159,8 @@ function outboxEdit(expenseId, expense, before) {
       return i.id === last.id ? Object.assign({}, i, { expense: expense, failures: 0, error: '', problem: false }) : i;
     }));
   } else {
-    items.push({ id: newId(), type: 'edit', expenseId: expenseId, expense: expense, before: before,
+    items.push({ id: newId(), kind: kind === 'income' ? 'income' : 'expense', type: 'edit',
+      expenseId: expenseId, expense: expense, before: before,
       savedAt: Date.now(), failures: 0, error: '', problem: false });
     writeOutbox(items);
   }
@@ -147,15 +173,17 @@ function outboxEdit(expenseId, expense, before) {
  * outbox list). before: its values, for the bar and the outbox list.
  * The delete waits 5 seconds, with Undo, before anything is sent. It's kept
  * on the phone, so leaving the app in those 5 seconds still deletes.
+ * kind: 'expense' (the default) or 'income'.
  */
-function outboxDeleteExpense(expenseId, before) {
+function outboxDeleteExpense(expenseId, before, kind) {
   const now = Date.now();
-  const item = { id: newId(), type: 'delete', expenseId: expenseId, expense: before, before: before,
+  const item = { id: newId(), kind: kind === 'income' ? 'income' : 'expense', type: 'delete',
+    expenseId: expenseId, expense: before, before: before,
     notBefore: now + UNDO_MS, savedAt: now, failures: 0, error: '', problem: false };
   const items = outboxItems();
   items.push(item);
   writeOutbox(items);
-  showUndo('Deleted "' + (before.description || before.category) + '"', function () {
+  showUndo('Deleted "' + itemName(before) + '"', function () {
     // Undo: take the delete out (it can't have been sent: it's still waiting).
     if (outboxInFlight === item.id) return;
     writeOutbox(outboxItems().filter(function (i) { return i.id !== item.id; }));
@@ -235,13 +263,16 @@ async function outboxSendNow() {
       outboxInFlight = item.id;
 
       try {
+        // The action fits the kind: 'add' / 'edit' / 'delete' for expenses,
+        // 'addIncome' / 'editIncome' / 'deleteIncome' for income.
+        const action = backendAction(item);
         if (itemType(item) === 'delete') {
           // "Already gone" counts as done: the row isn't there either way.
-          await callBackend('delete', { id: item.expenseId });
+          await callBackend(action, { id: item.expenseId });
         } else if (itemType(item) === 'edit') {
-          await callBackend('edit', Object.assign({}, item.expense, { id: item.expenseId }));
+          await callBackend(action, Object.assign({}, item.expense, { id: item.expenseId }));
         } else {
-          await callBackend('add', Object.assign({}, item.expense, { id: item.id }));
+          await callBackend(action, Object.assign({}, item.expense, { id: item.id }));
         }
         // The Sheet has it (or already had it). Tell the app first (so the
         // Dashboard keeps counting it until it reloads), then let it leave
@@ -303,7 +334,7 @@ function outboxListButton(item) {
   if (item.id === outboxInFlight) return;
   const type = itemType(item);
   if (type === 'add') {
-    outboxDeleteExpense(item.id, item.expense);
+    outboxDeleteExpense(item.id, item.expense, itemKind(item));
     return;
   }
   const items = outboxItems();
@@ -320,9 +351,11 @@ function outboxListButton(item) {
   }
 }
 
-// "1 expense", "2 changes": changes if any item is an edit or delete.
+// "1 expense" when every item is a new expense; otherwise "2 changes" (an
+// edit, a delete, or anything about income).
 function itemsText(list) {
-  const word = list.every(function (i) { return itemType(i) === 'add'; }) ? 'expense' : 'change';
+  const word = list.every(function (i) { return itemType(i) === 'add' && itemKind(i) === 'expense'; })
+    ? 'expense' : 'change';
   return list.length + ' ' + word + (list.length === 1 ? '' : 's');
 }
 
@@ -483,12 +516,14 @@ function renderOutboxList(allItems) {
     const left = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'exp-name';
-    name.textContent = e.description || e.category;
+    name.textContent = itemName(e);
     const date = document.createElement('div');
     date.className = 'exp-date';
-    // A change or a delete says so: "Change · Today, Dec 19 · Groceries".
-    const label = { add: '', edit: 'Change · ', 'delete': 'Delete · ' }[type];
-    date.textContent = label + dateLabel(e.date) + ' · ' + e.category;
+    // A change or a delete says so, and so does income:
+    // "Change · Today, Dec 19 · Groceries", "Income · Today, Dec 20 · Paycheck".
+    const label = { add: '', edit: 'Change · ', 'delete': 'Delete · ' }[type] +
+      (itemKind(item) === 'income' ? 'Income · ' : '');
+    date.textContent = label + dateLabel(e.date) + ' · ' + (e.category || e.source);
     const status = document.createElement('div');
     status.className = 'outbox-status' + (item.problem ? ' problem' : '');
     if (item.problem) status.textContent = 'The Sheet said: ' + item.error;
