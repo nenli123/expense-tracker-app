@@ -20,7 +20,8 @@ let shownMonth = currentMonth(); // the month the pages show, like '2026-12'
 // The page under Log expense and the passcode: the Dashboard, a Category
 // page for one group, like { name: 'category', group: 'Food' }, or an
 // Expense list for one category, like { name: 'list', category: 'Drinks',
-// back: <the page it was opened from> }.
+// back: <the page it was opened from> }, or the income list, which is the
+// same page: { name: 'list', income: true, back: { name: 'dashboard' } }.
 let page = { name: 'dashboard' };
 const monthCache = {};  // each month's last answer from the Sheet, by month
 const loadNumbers = {}; // counts loads per month, so an older, slower answer can't replace a newer one
@@ -79,6 +80,11 @@ function openCategory(category) {
   showPage({ name: 'list', category: category, back: page });
 }
 
+// Tapping the Income line on the Dashboard: that month's income list.
+function openIncomeList() {
+  showPage({ name: 'list', income: true, back: page });
+}
+
 // + on any page: open Log expense (without opening the keyboard). The page
 // you were on stays in `page`, so going back returns to it.
 function openLogPage() {
@@ -104,7 +110,7 @@ function openEditPage(id) {
  * - Log expense or Edit expense -> the page that opened it (anything
  *   half-typed or half-edited is thrown away, the same as with the house icon)
  * - Expense list -> the page that opened it (a Category page, or the
- *   Dashboard for Needs)
+ *   Dashboard for Needs); the income list -> the Dashboard
  * - Category page -> the Dashboard
  */
 function goBack() {
@@ -221,6 +227,7 @@ function drawPage() {
   drawMonthNames();
   const data = monthCache[shownMonth] || null;
   if (page.name === 'category') renderCategoryPage(page.group, data, changesOnPhone(data));
+  else if (page.name === 'list' && page.income) renderIncomeList(data, changesOnPhone(data));
   else if (page.name === 'list') renderExpenseList(page.category, data, changesOnPhone(data));
   else renderDashboard(data, changesOnPhone(data));
 }
@@ -339,6 +346,12 @@ onSwipe(el('list-view'), nextMonth, previousMonth, goBack);
 onSwipe(el('log-view'), null, null, goBack);
 
 // Tapping a group card on the Dashboard.
+// Tapping the Income line on the Dashboard (the Rent and Travel lines
+// aren't buttons).
+el('dash-facts').addEventListener('click', function (event) {
+  if (event.target.closest('[data-open="income"]')) openIncomeList();
+});
+
 el('dash-cards').addEventListener('click', function (event) {
   const card = event.target.closest('[data-group]');
   if (card) openGroup(card.dataset.group);

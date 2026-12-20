@@ -137,6 +137,76 @@ function renderExpenseList(categoryName, data, pending) {
   el('list-items').innerHTML = html;
 
   // "Total spent" counts only the Spent rows, not Coming up.
+  el('list-total-label').textContent = 'Total spent';
   el('list-total-amount').textContent = formatMoney(sumAmounts(spent));
+  el('list-total').hidden = false;
+}
+
+
+// ----- Income list (the Dashboard's Income line) -----
+
+/**
+ * One income row: the description (or the source, if there's none), with
+ * the date under it ("Dec 15 · Paycheck"; just "Dec 15" when the source is
+ * already the name), and the amount on the right.
+ */
+function incomeRowHtml(item) {
+  const description = String(item.description || '').trim();
+  const name = description || item.source;
+  const meta = shortDate(item.date) + (description ? ' · ' + item.source : '');
+  return '<div class="exp">' +
+    '<span class="exp-text">' +
+      '<span class="exp-name">' + escapeHtml(name) + '</span>' +
+      '<span class="exp-date">' + escapeHtml(meta) + '</span>' +
+    '</span>' +
+    '<span class="exp-amt">' + formatMoney(item.amount) + '</span>' +
+    '</div>';
+}
+
+/**
+ * The summary: "Income", the month's total, and under it "On track for 9%"
+ * (the current month) or "Saved $900 · 28%" (other months), the same numbers
+ * as the Dashboard's Income line. No ring: income has no budget.
+ */
+function incomeSummaryHtml(n) {
+  let under = '';
+  if (n.count > 0) {
+    under = n.projection
+      ? 'On track for ' + pctText(n.projection.rate)
+      : 'Saved ' + formatWholeMoney(n.saved) + ' · ' + pctText(n.rate);
+  }
+  return '<div>' +
+      '<div class="s-title">Income</div>' +
+      '<div class="s-left">' + formatWholeMoney(n.total) + '</div>' +
+      '<div class="s-used">' + under + '</div>' +
+    '</div>';
+}
+
+/**
+ * Draws the income list for the shown month: the summary, "Received"
+ * (newest first; "Nothing yet" when empty) and "Total income" pinned at the
+ * bottom. Income still on this phone shows too. data is the shown month's
+ * answer from the Sheet, or null while it's loading.
+ */
+function renderIncomeList(data, pending) {
+  el('list-total-label').textContent = 'Total income';
+  if (!data) {
+    el('list-summary').innerHTML = '';
+    el('list-items').innerHTML = '';
+    el('list-total').hidden = true;
+    return;
+  }
+
+  const list = incomeForMonth(data, pending);
+  const n = incomeNumbers(data, pending, expensesForMonth(data, pending));
+  el('list-summary').innerHTML = incomeSummaryHtml(n);
+
+  let html = '<div class="section"><span>Received</span></div>';
+  html += list.length > 0
+    ? list.map(incomeRowHtml).join('')
+    : '<p class="empty-note">Nothing yet</p>';
+  el('list-items').innerHTML = html;
+
+  el('list-total-amount').textContent = formatMoney(n.total);
   el('list-total').hidden = false;
 }

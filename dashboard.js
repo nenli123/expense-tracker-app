@@ -285,10 +285,14 @@ function projectSpending(data, monthExpenses, today) {
 // "$3,200 · saved 22%" for a past or future month; for the current month
 // "$3,200 · on track for 9%". Negative: "saved −15%", "on track for −15%".
 function incomeText(income) {
-  const rate = income.projection ? income.projection.rate : income.rate;
-  const pct = Math.round(rate * 100);
   return formatWholeMoney(income.total) + ' · ' + (income.projection ? 'on track for ' : 'saved ') +
-    (pct < 0 ? '−' + (-pct) : pct) + '%';
+    pctText(income.projection ? income.projection.rate : income.rate);
+}
+
+// 0.22 -> "22%", -0.15 -> "−15%" (a whole number, with a real minus sign).
+function pctText(rate) {
+  const pct = Math.round(rate * 100);
+  return (pct < 0 ? '−' + (-pct) : pct) + '%';
 }
 
 /**
@@ -429,8 +433,10 @@ function renderDashboard(data, pending) {
       formatWholeMoney(n.travel.budget) + '</span></div>';
   }
   // Income, under Rent and Travel. Hidden in a month with no income.
+  // Tapping it opens that month's income list (app.js).
   if (n.income.count > 0) {
-    facts += '<div class="fact"><span>Income</span><span>' + incomeText(n.income) + '</span></div>';
+    facts += '<button type="button" class="fact tap" data-open="income"><span>Income</span><span>' +
+      incomeText(n.income) + '</span></button>';
   }
   el('dash-facts').innerHTML = facts;
 }

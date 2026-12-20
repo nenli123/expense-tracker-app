@@ -480,7 +480,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
   <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
   <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>
-  <li>Income is a one-line fact under Travel (not drawn above), like the others: "Income" on the left, the month's income and a whole percentage on the right. The line is hidden in months with no income. Negative percentages show with a minus sign ("−15%").</li>
+  <li>Income is a one-line fact under Travel (not drawn above), like the others: "Income" on the left, the month's income and a whole percentage on the right. Tapping it (it shades lightly when pressed) opens that month's income list (below). The line is hidden in months with no income. Negative percentages show with a minus sign ("−15%").</li>
   <li>Past and future months: "$3,200 · saved 22%", worked out the same way as the Cash flow section on the Sheet's Dashboard tab: (income − all spending) ÷ income, where all spending is every expense dated in the month, in every category (Rent and Travel too; upcoming bills don't count).</li>
   <li>The current month (by the phone's date): "$5,000 · on track for 9%", a projection of how the month will end, so it won't match the Sheet's Cash flow. Projected spending = bills charged (this month's expenses tagged Recurring, as they are) + bills to come (recurring bills still due this month that the 5am job hasn't added, the same as the Recurring tab's Next date in this month) + Travel (this month's Travel expenses, as they are) + everyday spending (every other expense this month, including ones still on the phone) ÷ days passed (counting today) × days in the month. Only everyday spending is stretched. N = (income − projected spending) ÷ income, rounded to a whole number.</li>
   <li>At the very bottom (not drawn above): the app's version, like "v14", centered in small faint text (12 pt, secondary color at 50% opacity), so it's easy to tell which version the phone is running.</li>
@@ -501,6 +501,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>"Spent": everything already logged, newest first. "Total spent" counts only these, not Coming up.</li>
   <li>Recurring rows show a small repeat icon after the date. An old row with a negative amount (a refund, from before Refund was dropped) shows in green with a minus sign.</li>
   <li>Tapping a "Spent" row opens it on Edit expense (below); pressing it shades the row lightly. "Coming up" rows aren't in the Sheet yet, so they can't be tapped.</li>
+</ul>
+
+<h3>Income list (not drawn: laid out like screen 3)</h3>
+<ul>
+  <li>Opened by tapping the Income line on the Dashboard. The same header as the other pages (house icon, ‹ month ›, +); the arrows and sideways swipes change the month, and the edge swipe or the house icon goes back to the Dashboard.</li>
+  <li>The summary is screen 3's without the ring (income has no budget): "Income" (34 pt), the month's total (26 pt), and under it the Income line's percentage: "On track for 9%" for the current month, "Saved $900 · 28%" for other months (nothing under the total in a month with no income).</li>
+  <li>"Received": the month's income, newest first, as Expense list rows: the description (or the source if there's none) and under it "Dec 15 · Paycheck" (just "Dec 15" when the source is already the name), the amount on the right. "Nothing yet" when empty. Income still on the phone shows too.</li>
+  <li>"Total income" is pinned at the bottom, like "Total spent".</li>
 </ul>
 
 <h3>Screen 4: Log expense</h3>
