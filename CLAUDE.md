@@ -104,6 +104,7 @@ Changing the Sheet's layout: if a change to the app needs a new column or tab, a
 
 ## Polish later
 - Log expense: when the amount is empty, the blinking cursor sits in the middle of the "$0.00" placeholder.
+- Show commas in the amount as you type (both modes), like "$1,250".
 - Tapping Travel on the Dashboard opens that year's trip list.
 - Decide what goes in the empty bottom part of the Dashboard.
 

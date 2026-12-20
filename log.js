@@ -1,5 +1,13 @@
 // The Log expense page (screen 4): type an amount, tap a category, tap Save.
 //
+// The Expense | Income switch under the amount turns it into Log income
+// (screen 5): a green amount, 4 source tiles instead of the categories, and
+// only Description and Date. The switch, the grid and Save stay in the same
+// spot in both modes (style.css). The + button always opens it
+// as Log expense; after saving it stays in the mode you were in. Switching
+// keeps the amount, description and date; the category and the source each
+// stay picked in their own mode.
+//
 // The same page is the Edit expense page: tapping a row under "Spent" on an
 // Expense list opens it with that expense filled in (openEdit), titled
 // "Edit expense", with "Save changes" and a trash icon. Edits are never kept
@@ -23,7 +31,19 @@ const DRAFT_KEY = 'expenseTracker.draft';
 const DRAFT_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes
 let restoringDraft = false; // true while a draft is put back (don't re-save it then)
 
+// The income sources, with their icons (index.html). They live here in the
+// app, not in the Sheet: the design is exactly these 4 tiles. The Sheet's
+// Source column takes any text.
+const SOURCES = [
+  { name: 'Paycheck', icon: 'i-briefcase' },
+  { name: 'Bonus', icon: 'i-star' },
+  { name: 'Side income', icon: 'i-store' },
+  { name: 'Other', icon: 'i-dots' }
+];
+
+let mode = 'expense';      // 'expense' or 'income' (the switch under the amount)
 let selectedCategory = '';
+let selectedSource = '';
 let dateTouched = false;   // true if you picked a date other than today
 let editing = null;        // the expense being edited, or null on Log expense
 // An old row can have a negative amount (a refund, from before Refund was
@@ -44,11 +64,41 @@ function showMessage(text) {
 // ----- Opening and closing -----
 
 /**
- * Opens the page. The keyboard doesn't open by itself: it appears only when
- * you tap the amount, Description or Tag.
+ * Opens the page (the + button), always as Log expense. The keyboard doesn't
+ * open by itself: it appears only when you tap the amount, Description or Tag.
  */
 function openLog() {
+  setMode('expense');
   showMessage('');
+}
+
+/**
+ * Switches the page between Log expense and Log income. The look changes
+ * through the class "income-mode" on the page (style.css); what you typed
+ * stays.
+ */
+function setMode(newMode) {
+  mode = newMode === 'income' ? 'income' : 'expense';
+  const income = mode === 'income';
+  el('log-view').classList.toggle('income-mode', income);
+  if (!editing) el('log-title').textContent = income ? 'Log income' : 'Log expense';
+  el('pick-label').textContent = income ? 'Source' : 'Category';
+  el('amount').classList.toggle('income', income);
+  el('kind-expense').classList.toggle('on', !income);
+  el('kind-expense').setAttribute('aria-pressed', income ? 'false' : 'true');
+  el('kind-income').classList.toggle('on', income);
+  el('kind-income').setAttribute('aria-pressed', income ? 'true' : 'false');
+  updateSaveButton();
+}
+
+// Tapping Expense or Income in the switch. Like picking a category, it
+// never opens the keyboard, and closes it if it's open.
+function onKindTap(newMode) {
+  if (newMode === mode) return;
+  setMode(newMode);
+  showMessage('');
+  saveDraft();
+  document.activeElement.blur();
 }
 
 /**
@@ -58,6 +108,8 @@ function openLog() {
 function openEdit(expense) {
   editing = expense; // first, so nothing below saves the form as a draft
   amountSign = expense.amount < 0 ? -1 : 1;
+  setMode('expense');
+  el('kind-switch').hidden = true; // no Expense | Income switch on Edit
   el('log-title').textContent = 'Edit expense';
   el('log-delete').hidden = false;
   el('amount').classList.toggle('negative', amountSign < 0);
@@ -85,9 +137,10 @@ function leaveLog() {
   document.activeElement.blur(); // close the keypad
   editing = null;
   amountSign = 1;
-  el('log-title').textContent = 'Log expense';
   el('log-delete').hidden = true;
+  el('kind-switch').hidden = false;
   el('amount').classList.remove('negative');
+  setMode('expense'); // the next + opens Log expense
   resetForm();
   showMessage('');
 }
@@ -101,9 +154,10 @@ function closeLog() {
 
 // ----- The draft (a half-typed expense) -----
 
-// True if anything has been typed, picked or changed on the form.
+// True if anything has been typed, picked or changed on the form. (Only
+// switching to Income doesn't count: there's nothing to lose.)
 function logHasInput() {
-  return el('amount').value !== '' || selectedCategory !== '' || dateTouched ||
+  return el('amount').value !== '' || selectedCategory !== '' || selectedSource !== '' || dateTouched ||
     el('description').value.trim() !== '' || el('tag').value.trim() !== '' || el('to-pay').checked;
 }
 
@@ -116,8 +170,10 @@ function saveDraft() {
     return;
   }
   localStorage.setItem(DRAFT_KEY, JSON.stringify({
+    mode: mode,
     amount: el('amount').value,
     category: selectedCategory,
+    source: selectedSource,
     date: dateTouched ? el('date').value : '', // blank = today
     description: el('description').value,
     tag: el('tag').value,
@@ -160,9 +216,12 @@ function restoreDraft() {
 
   // While putting it back, don't save: that would reset its time.
   restoringDraft = true;
+  setMode(draft.mode); // a draft from before Income had no mode: Expense
   el('amount').value = draft.amount || '';
   selectedCategory = draft.category || '';
   markSelected();
+  selectedSource = draft.source || '';
+  markSources();
   setDate(draft.date || todayText());
   dateTouched = !!draft.date && draft.date !== todayText();
   el('description').value = draft.description || '';
@@ -223,6 +282,48 @@ function selectCategory(name) {
 }
 
 
+// ----- Sources (Log income) -----
+
+// Draws the 4 source tiles, each an icon over its name. Called once at the start.
+function drawSources() {
+  const box = el('sources');
+  box.innerHTML = '';
+  SOURCES.forEach(function (source) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tile';
+    button.dataset.name = source.name;
+    button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#' + source.icon + '"/></svg>';
+    const label = document.createElement('span');
+    label.textContent = source.name;
+    button.appendChild(label);
+    button.addEventListener('click', function () {
+      selectSource(source.name);
+    });
+    box.appendChild(button);
+  });
+  markSources();
+}
+
+// Turns the picked tile green (no check mark), and all the others back.
+function markSources() {
+  document.querySelectorAll('.tile').forEach(function (button) {
+    const on = button.dataset.name === selectedSource;
+    button.classList.toggle('selected', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+// Like picking a category: never opens the keyboard, and closes it if open.
+function selectSource(name) {
+  selectedSource = name;
+  markSources();
+  saveDraft();
+  showMessage('');
+  document.activeElement.blur();
+}
+
+
 // ----- Amount, Save button -----
 
 /**
@@ -250,7 +351,8 @@ function onAmountInput() {
   updateSaveButton();
 }
 
-// The Save button shows the amount: "Save $18.50". On Edit: "Save changes".
+// The Save button shows the amount: "Save $18.50" (expense or income).
+// On Edit: "Save changes".
 function updateSaveButton() {
   clearTimeout(savedTimer);
   if (editing) {
@@ -280,9 +382,13 @@ function onDateChange() {
 
 // ----- Saving -----
 
+// Empties the form. The mode stays (after saving an income, you're still on
+// Log income).
 function resetForm() {
   selectedCategory = '';
   markSelected();
+  selectedSource = '';
+  markSources();
   el('amount').value = '';
   setDate(todayText());
   dateTouched = false;
@@ -318,6 +424,21 @@ function saveExpense(event) {
 
   // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
+
+  // Log income: saving comes in the next step (step 3). For now it only
+  // checks the form.
+  if (mode === 'income') {
+    if (!selectedSource) {
+      showMessage('Pick a source.');
+      return;
+    }
+    if (parseAmount(el('amount').value) === null) {
+      showMessage('Type an amount, like 12.34.');
+      return;
+    }
+    showMessage('Saving income comes in the next step.');
+    return;
+  }
 
   if (!selectedCategory) {
     showMessage('Pick a category.');
@@ -368,6 +489,8 @@ function saveExpense(event) {
 el('expense-form').addEventListener('submit', saveExpense);
 el('log-home').addEventListener('click', closeLog);
 el('amount').addEventListener('input', onAmountInput);
+el('kind-expense').addEventListener('click', function () { onKindTap('expense'); });
+el('kind-income').addEventListener('click', function () { onKindTap('income'); });
 // Typing in any box (or flipping the switch) updates the draft.
 el('expense-form').addEventListener('input', saveDraft);
 el('expense-form').addEventListener('change', saveDraft);
@@ -398,8 +521,11 @@ el('date').addEventListener('click', function () {
   }
 });
 
-// Start with an empty form. (app.js puts a draft back, if there is one.)
-// Nothing here may call saveDraft, or it would erase that draft first.
+// Start with an empty form, as Log expense. (app.js puts a draft back, if
+// there is one.) Nothing here may call saveDraft, or it would erase that
+// draft first.
+drawSources();
+setMode('expense');
 setDate(todayText());
 updateSaveButton();
 

@@ -11,7 +11,7 @@
   --line:rgba(0,0,0,.09);  /* thin dividers between rows, empty part of bars */
   --line-strong:rgba(0,0,0,.18); /* card borders, + button, empty part of rings */
   --fill:#EFEFF1;          /* light grey fill: Today button, the line under the header, a switch track */
-  --seg-on:#FFFFFF;        /* selected half of a two-way switch (Expense | Income, later) */
+  --seg-on:#FFFFFF;        /* selected half of the Expense | Income switch */
   --knob:#FFFFFF;          /* toggle switch knob */
   --green:#639922;         /* spent, Save button */
   --green-light:#C0DD97;   /* upcoming (recurring bills not yet added) */
@@ -22,6 +22,7 @@
   --sel-line:#97C459;
   --undo-bg:#3A3A3C;       /* Undo bar: dark grey in both modes, white text */
   --undo-green:#97C459;    /* "Undo" on the dark grey bar */
+  --income:#3B6D11;        /* the amount on Log income */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -32,6 +33,7 @@
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
     --undo-bg:#2C2C2E;     /* a little lighter than the page */
+    --income:#97C459;
   }
 }
 
@@ -125,8 +127,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .log-body::after{content:"";margin-top:auto}
 .amount-block{text-align:center}
 .amount{font-size:52px;font-weight:500;line-height:1.1}
-/* Two-way switch under the amount. Not used now (Refund was dropped); it
-   comes back as Expense | Income. */
+/* Log income: the amount is green */
+.amount.income{color:var(--income)}
+/* Expense | Income switch under the amount. */
 .segment{display:inline-flex;margin-top:12px;background:var(--fill);border-radius:10px;padding:3px}
 .segment span{font-size:14px;padding:5px 16px;border-radius:8px;color:var(--text-2)}
 .segment .on{background:var(--seg-on);border:.5px solid var(--line-strong);color:var(--text)}
@@ -135,7 +138,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .cat{height:46px;border:.5px solid var(--line-strong);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px}
 .cat.selected{border:1.5px solid var(--sel-line);background:var(--sel-bg);color:var(--sel-text);font-weight:500}
 .cat.selected .icon{font-size:16px;margin-right:6px}
+/* Log income: 4 source tiles, 2x2. Together exactly as tall as the 8 category
+   buttons (2 x 102 + 10 = 4 x 46 + 3 x 10 = 214), so switching modes doesn't jump. */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{height:102px;border:.5px solid var(--line-strong);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px}
+.tile .icon{font-size:24px;color:var(--text-2)}
+.tile.selected{border:1.5px solid var(--sel-line);background:var(--sel-bg);color:var(--sel-text);font-weight:500}
+.tile.selected .icon{color:var(--sel-text)}
 .details{border:.5px solid var(--line-strong);border-radius:14px}
+/* Log income: only Description and Date, followed by the empty space of the two
+   missing rows (2 x 46), so the Save button stays where it is on Log expense. */
+.details.income{margin-bottom:92px}
 .detail{display:flex;justify-content:space-between;align-items:center;height:46px;padding:0 14px;border-bottom:.5px solid var(--line);font-size:16px}
 .detail:last-child{border-bottom:none}
 .detail .value{color:var(--text-2)}
@@ -163,6 +176,26 @@ input.amount.negative{color:var(--green)}
 
 /* Long category names stay inside their button. */
 .cat{padding:0 8px;text-align:center;line-height:1.15}
+
+/* Log income (screen 5): the same page as Log expense, with the class
+   "income-mode" on #log-view (log.js). The page is exactly as tall in both
+   modes, so switching never moves the switch, the grid or the Save button:
+   - The categories and the source tiles share one spot (.pick-area): both
+     sit in the same grid cell, and the one not in use is invisible but
+     keeps its size.
+   - Tag and "I still owe someone" are for expenses only; with them gone,
+     Date is the card's last row, so it loses its bottom line, and the
+     card is followed by the space of the two missing rows (the mockup's
+     .details.income). */
+.pick-area{display:grid}
+.pick-area > *{grid-area:1/1;align-content:start}
+#log-view.income-mode #categories,
+#log-view:not(.income-mode) #sources{visibility:hidden}
+#log-view.income-mode .expense-only{display:none}
+#log-view.income-mode .date-row{border-bottom:none}
+#log-view.income-mode .details{margin-bottom:92px}
+/* The tiles are buttons (the mockup uses divs): full width of their column. */
+button.tile{width:100%;padding:0 8px;text-align:center}
 
 /* Text boxes inside the Details card: no box of their own, right-aligned. */
 .detail input[type="text"],

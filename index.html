@@ -14,11 +14,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=26 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=27 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -29,7 +29,11 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></symbol>
-    <symbol id="i-home"viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/><path d="M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2"/><path d="M12 12v.01"/><path d="M3 13a20 20 0 0 0 18 0"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z"/></symbol>
+    <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 21l18 0"/><path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"/><path d="M5 21l0 -10.15"/><path d="M19 21l0 -10.15"/><path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
   </svg>
 
   <!-- The app has "views" (pages) in this one file. Only one shows at a time;
@@ -124,9 +128,11 @@
       </div>
     </section>
 
-    <!-- ===== Log expense (screen 4), also Edit expense ===== -->
-    <!-- log.js turns this page into "Edit expense": the title changes, the
-         trash icon shows, and Save says "Save changes". -->
+    <!-- ===== Log expense (screen 4), Log income (screen 5), Edit expense ===== -->
+    <!-- log.js switches this page between Expense and Income (the switch
+         under the amount; the class "income-mode" on this section), and
+         turns it into "Edit expense": the title changes, the trash icon
+         shows, the switch hides, and Save says "Save changes". -->
     <section id="log-view" class="content view" hidden>
       <header class="header">
         <button type="button" id="log-home" class="home" aria-label="Home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg></button>
@@ -136,18 +142,26 @@
 
       <button type="button" class="outbox-line" hidden></button>
 
-      <!-- Four blocks with equal gaps: amount, category, details, Save. -->
+      <!-- Four blocks with equal gaps: amount, category (or source), details, Save. -->
       <form id="expense-form" class="log-body" novalidate>
         <div class="amount-block">
           <input id="amount" class="amount" type="text" inputmode="decimal"
                  autocomplete="off" placeholder="$0.00" aria-label="Amount">
-          <!-- The Expense | Refund switch was dropped (mistakes are fixed by
-               editing or deleting). It comes back as Expense | Income. -->
+          <div id="kind-switch" class="segment" role="group" aria-label="Expense or income">
+            <button type="button" id="kind-expense" class="on" aria-pressed="true">Expense</button>
+            <button type="button" id="kind-income" aria-pressed="false">Income</button>
+          </div>
         </div>
 
         <div>
-          <div class="field-label" id="category-label">Category</div>
-          <div id="categories" class="cats" role="group" aria-labelledby="category-label"></div>
+          <div class="field-label" id="pick-label">Category</div>
+          <!-- The categories and the source tiles share one spot: the one not
+               in use is invisible but keeps its size, so switching between
+               Expense and Income never moves anything. -->
+          <div class="pick-area">
+            <div id="categories" class="cats" role="group" aria-labelledby="pick-label"></div>
+            <div id="sources" class="tiles" role="group" aria-labelledby="pick-label"></div>
+          </div>
         </div>
 
         <div class="details">
@@ -160,14 +174,15 @@
             <span class="value"><span id="date-text"></span> <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></span>
             <input id="date" type="date" aria-label="Date">
           </label>
-          <label class="detail">
+          <!-- Tag and "I still owe someone" are for expenses only. -->
+          <label class="detail expense-only">
             <span>Tag</span>
             <span class="value with-input">
               <input id="tag" type="text" autocomplete="off" placeholder="None">
               <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
             </span>
           </label>
-          <label class="detail">
+          <label class="detail expense-only">
             <span>I still owe someone</span>
             <input id="to-pay" type="checkbox" class="switch" role="switch">
           </label>
@@ -222,14 +237,14 @@
     <button type="button" id="undo-button">Undo</button>
   </div>
 
-  <script src="config.js?v=26"></script>
-  <script src="api.js?v=26"></script>
-  <script src="common.js?v=26"></script>
-  <script src="outbox.js?v=26"></script>
-  <script src="log.js?v=26"></script>
-  <script src="dashboard.js?v=26"></script>
-  <script src="category.js?v=26"></script>
-  <script src="app.js?v=26"></script>
-  <script src="update.js?v=26"></script>
+  <script src="config.js?v=27"></script>
+  <script src="api.js?v=27"></script>
+  <script src="common.js?v=27"></script>
+  <script src="outbox.js?v=27"></script>
+  <script src="log.js?v=27"></script>
+  <script src="dashboard.js?v=27"></script>
+  <script src="category.js?v=27"></script>
+  <script src="app.js?v=27"></script>
+  <script src="update.js?v=27"></script>
 </body>
 </html>

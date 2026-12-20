@@ -34,6 +34,7 @@
   --sel-line:#97C459;
   --undo-bg:#3A3A3C;       /* Undo bar: dark grey in both modes, white text */
   --undo-green:#97C459;    /* "Undo" on the dark grey bar */
+  --income:#3B6D11;        /* the amount on Log income */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -43,7 +44,7 @@
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-    --undo-bg:#2C2C2E;
+    --undo-bg:#2C2C2E; --income:#97C459;
   }
 }
 /* Same dark colors, used by the preview buttons at the top of this file */
@@ -52,7 +53,7 @@
   --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
   --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
   --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-  --undo-bg:#2C2C2E;
+  --undo-bg:#2C2C2E; --income:#97C459;
 }
 
 *{box-sizing:border-box}
@@ -140,8 +141,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .log-body{height:720px;display:flex;flex-direction:column;justify-content:space-evenly}
 .amount-block{text-align:center}
 .amount{font-size:52px;font-weight:500;line-height:1.1}
-/* Two-way switch under the amount. Not drawn now (Refund was dropped); it
-   comes back as Expense | Income. */
+/* Log income: the amount is green */
+.amount.income{color:var(--income)}
+/* Expense | Income switch under the amount. */
 .segment{display:inline-flex;margin-top:12px;background:var(--fill);border-radius:10px;padding:3px}
 .segment span{font-size:14px;padding:5px 16px;border-radius:8px;color:var(--text-2)}
 .segment .on{background:var(--seg-on);border:.5px solid var(--line-strong);color:var(--text)}
@@ -150,7 +152,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .cat{height:46px;border:.5px solid var(--line-strong);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px}
 .cat.selected{border:1.5px solid var(--sel-line);background:var(--sel-bg);color:var(--sel-text);font-weight:500}
 .cat.selected .icon{font-size:16px;margin-right:6px}
+/* Log income: 4 source tiles, 2x2. Together exactly as tall as the 8 category
+   buttons (2 x 102 + 10 = 4 x 46 + 3 x 10 = 214), so switching modes doesn't jump. */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{height:102px;border:.5px solid var(--line-strong);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px}
+.tile .icon{font-size:24px;color:var(--text-2)}
+.tile.selected{border:1.5px solid var(--sel-line);background:var(--sel-bg);color:var(--sel-text);font-weight:500}
+.tile.selected .icon{color:var(--sel-text)}
 .details{border:.5px solid var(--line-strong);border-radius:14px}
+/* Log income: only Description and Date, followed by the empty space of the two
+   missing rows (2 x 46), so the Save button stays where it is on Log expense. */
+.details.income{margin-bottom:92px}
 .detail{display:flex;justify-content:space-between;align-items:center;height:46px;padding:0 14px;border-bottom:.5px solid var(--line);font-size:16px}
 .detail:last-child{border-bottom:none}
 .detail .value{color:var(--text-2)}
@@ -178,6 +190,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 12h-2l9 -9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></symbol>
+  <symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/><path d="M8 7v-2a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v2"/><path d="M12 12v.01"/><path d="M3 13a20 20 0 0 0 18 0"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 21l18 0"/><path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"/><path d="M5 21l0 -10.15"/><path d="M19 21l0 -10.15"/><path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></symbol>
 </svg>
 
@@ -352,6 +368,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <div class="log-body">
       <div class="amount-block">
         <div class="amount">$18.50</div>
+        <div class="segment"><span class="on">Expense</span><span>Income</span></div>
       </div>
 
       <div>
@@ -376,6 +393,46 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </div>
 
       <button class="save">Save $18.50</button>
+    </div>
+  </div>
+  <div class="homebar"></div>
+</div>
+</figure>
+
+<!-- ======================= SCREEN 5: LOG INCOME ======================= -->
+<figure class="screen">
+<figcaption>5 · Log income</figcaption>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span class="island"></span><span>▮▮▮ ▭</span></div>
+  <div class="content">
+    <header class="header">
+      <button class="home" aria-label="Home"><svg class="icon"><use href="#i-home"/></svg></button>
+      <div class="page-title">Log income</div>
+      <span></span>
+    </header>
+
+    <div class="log-body">
+      <div class="amount-block">
+        <div class="amount income">$1,250</div>
+        <div class="segment"><span>Expense</span><span class="on">Income</span></div>
+      </div>
+
+      <div>
+        <div class="field-label">Source</div>
+        <div class="tiles">
+          <div class="tile selected"><svg class="icon"><use href="#i-briefcase"/></svg>Paycheck</div>
+          <div class="tile"><svg class="icon"><use href="#i-star"/></svg>Bonus</div>
+          <div class="tile"><svg class="icon"><use href="#i-store"/></svg>Side income</div>
+          <div class="tile"><svg class="icon"><use href="#i-dots"/></svg>Other</div>
+        </div>
+      </div>
+
+      <div class="details income">
+        <div class="detail"><span>Description</span><span class="value">December salary</span></div>
+        <div class="detail"><span>Date</span><span class="value">Today, Dec 20 <svg class="icon"><use href="#i-right"/></svg></span></div>
+      </div>
+
+      <button class="save">Save $1,250.00</button>
     </div>
   </div>
   <div class="homebar"></div>
@@ -449,17 +506,30 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The house icon on the left goes to the Dashboard.</li>
   <li>The amount is the big number in the center.</li>
   <li>The keyboard never opens by itself: not when the page opens, and not when you tap a category. It appears only when you tap the amount (number keypad), Description or Tag. Tapping a category closes it if it's open, so Save isn't hidden behind it.</li>
-  <li>No switch under the amount: Refund was dropped (a mistake is fixed by editing or deleting the expense). Later, when income can be logged, a switch comes back there as Expense | Income, using the <code>.segment</code> styles.</li>
+  <li>Under the amount: the Expense | Income switch (Expense selected). Tapping Income turns the page into Log income (screen 5). Refund was dropped: a mistake is fixed by editing or deleting the expense.</li>
   <li>Category grid: 2 columns, 8 buttons in this order. The selected one turns green with a check. Nothing is selected when the page opens, from any page.</li>
   <li>Details card: Description, Date (shows "Today", tap to change), Tag, and the "I still owe someone" switch. These replace the current page's "More" section and save to the same columns.</li>
   <li>The Save button shows the amount ("Save $18.50").</li>
   <li>The four blocks (amount, category, details, Save) are spread so every gap between them is equal, on any iPhone size.</li>
 </ul>
 
+<h3>Screen 5: Log income</h3>
+<ul>
+  <li>The same page as Log expense with Income selected in the switch. The + button always opens Log expense; after saving an income the page stays on Log income, ready for the next one.</li>
+  <li>From the top: the title "Log income"; the amount (52 pt, weight 500) in green (<code>--income</code>: #3B6D11 light, #97C459 dark); the switch with Income selected.</li>
+  <li>"Source" (15 pt, secondary color, 8 pt above the tiles) instead of "Category". 4 tiles in a 2x2 grid, 10 pt gap: Paycheck (briefcase), Bonus (star), Side income (shop), Other (three dots). Each tile is 102 pt tall, corners 14 pt, a thin card border, with a 24 pt icon in the secondary color 8 pt above a 16 pt label.</li>
+  <li>Together the tiles are exactly as tall as the 8 category buttons, so the source tiles sit exactly where the categories were when you switch. Nothing is selected when the page opens.</li>
+  <li>The selected tile looks like a selected category (1.5 pt green border, green tint, green text and icon, weight 500), with no check mark.</li>
+  <li>The details card has only Description and Date. The Save button shows the amount ("Save $1,250.00").</li>
+  <li>Switching between Expense and Income never moves the switch or the Save button. Two things make the page exactly as tall in both modes: the tiles are as tall as the categories, and under the shorter details card is the empty space of its two missing rows (2 x 46 pt), above Save. The blocks are spread the same way as on Log expense, so Log income simply has more space above Save.</li>
+  <li>Switching modes keeps the amount, description and date; the category and the source each stay picked in their own mode. Tag and "I still owe someone" only count for expenses.</li>
+  <li>The keyboard rules are the same as Log expense: it never opens by itself, and tapping a tile closes it.</li>
+</ul>
+
 <h3>Edit expense (screen 4, changed)</h3>
 <ul>
   <li>The same page as Log expense, opened from a "Spent" row with everything filled in: amount, category, description, date, tag and "I still owe someone".</li>
-  <li>Differences from screen 4: the title is "Edit expense"; the right slot of the header has a trash icon (22 pt, red); the button says "Save changes" (not the amount).</li>
+  <li>Differences from screen 4: the title is "Edit expense"; the right slot of the header has a trash icon (22 pt, red); there's no Expense | Income switch; the button says "Save changes" (not the amount).</li>
   <li>An old row with a negative amount shows its amount as "−$12.00" in green, and stays negative when saved.</li>
   <li>Save changes and the trash icon both go straight back to the list the row came from, with the numbers already updated. The house icon goes to the Dashboard and the edge swipe back to the list; both drop the changes.</li>
   <li>Deleting asks nothing first (no pop-ups anywhere in the app). The Undo bar (below) offers to take it back.</li>
