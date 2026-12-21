@@ -123,7 +123,7 @@ function openEdit(expense) {
 
   selectedCategory = expense.category;
   markSelected();
-  el('amount').value = amountPrefix() + Math.abs(expense.amount).toFixed(2);
+  setAmount(Math.abs(expense.amount).toFixed(2), true); // "$1,000.00"
   setDate(expense.date);
   dateTouched = false;
   el('description').value = expense.description || '';
@@ -154,7 +154,7 @@ function openEditIncome(income) {
   markSelected();
   selectedSource = income.source;
   markSources();
-  el('amount').value = amountPrefix() + Math.abs(income.amount).toFixed(2);
+  setAmount(Math.abs(income.amount).toFixed(2), true); // "$1,000.00"
   setDate(income.date);
   dateTouched = false;
   el('description').value = income.description || '';
@@ -196,7 +196,7 @@ function closeLog() {
 // True if anything has been typed, picked or changed on the form. (Only
 // switching to Income doesn't count: there's nothing to lose.)
 function logHasInput() {
-  return el('amount').value !== '' || selectedCategory !== '' || selectedSource !== '' || dateTouched ||
+  return amountRaw !== '' || selectedCategory !== '' || selectedSource !== '' || dateTouched ||
     el('description').value.trim() !== '' || el('tag').value.trim() !== '' || el('to-pay').checked;
 }
 
@@ -210,7 +210,7 @@ function saveDraft() {
   }
   localStorage.setItem(DRAFT_KEY, JSON.stringify({
     mode: mode,
-    amount: el('amount').value,
+    amount: amountRaw, // plain, like '1250.5'
     category: selectedCategory,
     source: selectedSource,
     date: dateTouched ? el('date').value : '', // blank = today
@@ -256,7 +256,7 @@ function restoreDraft() {
   // While putting it back, don't save: that would reset its time.
   restoringDraft = true;
   setMode(draft.mode); // a draft from before Income had no mode: Expense
-  el('amount').value = draft.amount || '';
+  setAmount(cleanAmountText(draft.amount || ''), false); // also reads older drafts like '$12.34'
   selectedCategory = draft.category || '';
   markSelected();
   selectedSource = draft.source || '';
@@ -364,15 +364,39 @@ function selectSource(name) {
 
 
 // ----- Amount, Save button -----
+//
+// The amount box (Log expense, Log income, Edit expense, Edit income) shows
+// "$1,250.5" while you type, but the app keeps what you typed as plain text,
+// amountRaw: "1250.5" (digits and at most one "."). Every key goes through
+// onAmountKey, which always works at the end: a digit is added, delete
+// removes the last digit (and with it any comma that's no longer needed).
+// The commas are only on the screen: saving uses amountRaw, so the Sheet
+// gets a plain number (1250.5). The blinking cursor is hidden (style.css),
+// and tapping the amount never puts it in the middle.
+//   - Empty: the grey "$0.00" placeholder; the first digit replaces it.
+//   - No leading zeros ("5" -> "$5"); one decimal point, at most 2 digits
+//     after it; at most 9 digits before it.
+//   - "." or "," is the decimal point (a decimal keypad in some countries,
+//     like Spain, has "," instead of ".").
+//   - Leaving the box (or Save) shows two decimals: "$1,000.5" -> "$1,000.50".
+//     Coming back to it takes off the decimals that leaving added, so you
+//     can keep typing.
+
+let amountRaw = '';        // what you typed: '', '1250', '1250.5' ...
+let amountPadded = false;  // true if leaving the box added zeros (".00", "0")
+let amountBeforePad = '';  // amountRaw before those zeros were added
+
+const AMOUNT_MAX_DIGITS = 9; // before the decimal point
 
 /**
- * Turns what you typed into a number of dollars, or null if it isn't one.
- * '12.34', '$12.34' and '12' work. Commas aren't allowed, so '12,34' can't
- * quietly turn into 1234. Always positive: the "−" of an old negative row
- * is kept separately (amountSign).
+ * Turns an amount into a number of dollars, or null if it isn't one (or is
+ * 0). Takes amountRaw ('1250.5'), and also older text like '$1,250.50' (a
+ * draft saved before commas): "$", spaces, commas and the minus are ignored.
+ * Always positive: the "−" of an old negative row is kept separately
+ * (amountSign).
  */
 function parseAmount(text) {
-  const cleaned = text.replace(/[$\s−-]/g, '');
+  const cleaned = String(text).replace(/[$\s,−-]/g, '');
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null;
   const amount = Number(cleaned);
   return amount > 0 ? amount : null;
@@ -383,14 +407,147 @@ function amountPrefix() {
   return amountSign < 0 ? '−$' : '$';
 }
 
-// Keeps a "$" in front of what you type, like the big number in the design.
-function onAmountInput() {
-  const typed = el('amount').value.replace(/[^\d.,]/g, '');
-  el('amount').value = typed ? amountPrefix() + typed : '';
+// '1250.5' -> '$1,250.5' (commas in the dollar part only). '' stays '' (the
+// grey "$0.00" placeholder shows).
+function formatAmountText(raw) {
+  if (raw === '') return '';
+  const parts = raw.split('.');
+  const dollars = (parts[0] || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return amountPrefix() + dollars + (parts.length > 1 ? '.' + parts[1] : '');
+}
+
+// Plain text from anything typed or pasted: digits and the first "." (or
+// ","), no leading zeros. '$1,250.50' -> '1250.50'. Used for old drafts and
+// pastes; typing goes through onAmountKey.
+function cleanAmountText(text) {
+  let raw = '';
+  String(text).split('').forEach(function (c) { raw = addAmountChar(raw, c, true); });
+  return raw;
+}
+
+/**
+ * One character typed at the end of raw. A digit is added (no leading zero,
+ * at most 2 decimals, at most 9 dollar digits). "." or "," starts the
+ * decimals (once). Anything else is ignored.
+ * commaIsThousands: true when reading text that has the app's own commas
+ * ('$1,250.50'), so "," is skipped instead of starting the decimals.
+ */
+function addAmountChar(raw, c, commaIsThousands) {
+  if (/\d/.test(c)) {
+    const dot = raw.indexOf('.');
+    if (dot !== -1) return raw.length - dot - 1 >= 2 ? raw : raw + c;
+    if (raw === '0') return c;                 // no leading zero: "05" -> "5"
+    return raw.length >= AMOUNT_MAX_DIGITS ? raw : raw + c;
+  }
+  if (c === '.' || (c === ',' && !commaIsThousands)) {
+    if (raw.indexOf('.') !== -1) return raw;   // one decimal point
+    return (raw === '' ? '0' : raw) + '.';     // "." first -> "$0."
+  }
+  return raw;
+}
+
+// Puts amountRaw on the screen and updates the Save button.
+function showAmount() {
+  el('amount').value = formatAmountText(amountRaw);
+  keepCaretAtEnd();
   updateSaveButton();
 }
 
-// The Save button shows the amount: "Save $18.50" (expense or income).
+// Sets the amount from outside (opening Edit, a draft, clearing the form).
+// padded: the text already has decimals that the app added ("1000.00" for a
+// saved 1000), which coming back to the box takes off again.
+function setAmount(raw, padded) {
+  amountRaw = raw;
+  amountPadded = !!padded;
+  amountBeforePad = padded ? unpadAmount(raw) : raw;
+  showAmount();
+}
+
+// '1000.00' -> '1000', '12.50' -> '12.5' (the zeros leaving the box adds).
+function unpadAmount(raw) {
+  return raw.indexOf('.') === -1 ? raw : raw.replace(/0+$/, '').replace(/\.$/, '');
+}
+
+// Two decimals: '1000' -> '1000.00', '1000.5' -> '1000.50', '0.' -> '0.00'.
+function padAmount(raw) {
+  if (raw === '') return raw;
+  const dot = raw.indexOf('.');
+  if (dot === -1) return raw + '.00';
+  return raw + '00'.slice(0, 2 - (raw.length - dot - 1));
+}
+
+// Leaving the box (or Save): show two decimals.
+function onAmountBlur() {
+  if (amountRaw === '' || amountPadded) return;
+  const padded = padAmount(amountRaw);
+  if (padded !== amountRaw) {
+    amountBeforePad = amountRaw;
+    amountRaw = padded;
+    amountPadded = true;
+    showAmount();
+  }
+}
+
+// Coming back to the box: take off the decimals leaving it added, so you can
+// keep typing ("$1,000.00" -> "$1,000"); decimals you typed yourself stay.
+function onAmountFocus() {
+  if (amountPadded) {
+    amountRaw = amountBeforePad;
+    amountPadded = false;
+    showAmount();
+  }
+  setTimeout(keepCaretAtEnd, 0); // after the iPhone places the cursor where you tapped
+}
+
+/**
+ * Every key in the amount box (the "beforeinput" event: before the browser
+ * changes the text). The browser is stopped, and the change is made to
+ * amountRaw instead, always at the end:
+ *   - typing (or pasting): each character is added at the end
+ *   - delete: removes the last digit; delete-word/line (on a laptop): clears it
+ */
+function onAmountKey(event) {
+  const type = event.inputType || '';
+  if (type.indexOf('insert') !== 0 && type.indexOf('delete') !== 0) return; // e.g. undo: let the fallback tidy up
+  event.preventDefault();
+  amountPadded = false;
+  if (type === 'deleteContentBackward' || type === 'deleteContentForward') {
+    amountRaw = amountRaw.slice(0, -1);
+  } else if (type.indexOf('delete') === 0) {
+    amountRaw = '';
+  } else {
+    const text = event.data != null ? event.data
+      : (event.dataTransfer ? event.dataTransfer.getData('text/plain') : '');
+    // A paste can hold thousands commas ('$1,250.50': a "," followed by 3
+    // digits); a single "," key is the decimal point.
+    const commaIsThousands = /,\d{3}/.test(String(text));
+    String(text).split('').forEach(function (c) { amountRaw = addAmountChar(amountRaw, c, commaIsThousands); });
+  }
+  showAmount();
+  saveDraft();
+}
+
+// A change the browser made anyway (if it didn't let onAmountKey stop it):
+// read the box again, keep only what makes an amount, and show it properly.
+function onAmountInput() {
+  const shown = formatAmountText(amountRaw);
+  if (el('amount').value === shown) return;
+  amountRaw = cleanAmountText(el('amount').value);
+  amountPadded = false;
+  showAmount();
+}
+
+// Puts the (hidden) cursor at the very end, so typing always happens there.
+function keepCaretAtEnd() {
+  const box = el('amount');
+  if (document.activeElement !== box) return;
+  const end = box.value.length;
+  if (box.selectionStart !== end || box.selectionEnd !== end) {
+    try { box.setSelectionRange(end, end); } catch (err) { /* nothing to do */ }
+  }
+}
+
+// The Save button shows the amount: "Save $1,250.50" (expense or income).
 // On Edit: "Save changes".
 function updateSaveButton() {
   clearTimeout(savedTimer);
@@ -398,7 +555,7 @@ function updateSaveButton() {
     el('save').textContent = 'Save changes';
     return;
   }
-  const amount = parseAmount(el('amount').value);
+  const amount = parseAmount(amountRaw);
   el('save').textContent = amount === null ? 'Save' : 'Save ' + formatMoney(amount);
 }
 
@@ -428,7 +585,7 @@ function resetForm() {
   markSelected();
   selectedSource = '';
   markSources();
-  el('amount').value = '';
+  setAmount('', false);
   setDate(todayText());
   dateTouched = false;
   el('description').value = '';
@@ -482,6 +639,9 @@ function saveExpense(event) {
   // A second tap right after saving is ignored.
   if (Date.now() - lastSavedAt < 1000) return;
 
+  // Saving shows two decimals, like leaving the box ("$1,000.5" -> "$1,000.50").
+  onAmountBlur();
+
   // Log income: goes to the Income tab through the outbox, the same way as
   // an expense (instant "Saved ✓", works with no internet).
   if (mode === 'income') {
@@ -489,7 +649,7 @@ function saveExpense(event) {
       showMessage('Pick a source.');
       return;
     }
-    const incomeAmount = parseAmount(el('amount').value);
+    const incomeAmount = parseAmount(amountRaw);
     if (incomeAmount === null) {
       showMessage('Type an amount, like 12.34.');
       return;
@@ -517,7 +677,7 @@ function saveExpense(event) {
     showMessage('Pick a category.');
     return;
   }
-  const amount = parseAmount(el('amount').value);
+  const amount = parseAmount(amountRaw);
   if (amount === null) {
     showMessage('Type an amount, like 12.34.'); // (no keyboard: tap the amount to type it)
     return;
@@ -565,7 +725,16 @@ function showSaved() {
 
 el('expense-form').addEventListener('submit', saveExpense);
 el('log-home').addEventListener('click', closeLog);
+// The amount box: every key goes through onAmountKey (always at the end);
+// onAmountInput tidies up anything the browser changed anyway. Leaving the
+// box shows two decimals; coming back takes them off. The (hidden) cursor
+// is kept at the end however you tap.
+el('amount').addEventListener('beforeinput', onAmountKey);
 el('amount').addEventListener('input', onAmountInput);
+el('amount').addEventListener('blur', onAmountBlur);
+el('amount').addEventListener('focus', onAmountFocus);
+['click', 'select', 'keyup'].forEach(function (name) { el('amount').addEventListener(name, keepCaretAtEnd); });
+document.addEventListener('selectionchange', keepCaretAtEnd);
 el('kind-expense').addEventListener('click', function () { onKindTap('expense'); });
 el('kind-income').addEventListener('click', function () { onKindTap('income'); });
 // Typing in any box (or flipping the switch) updates the draft.
