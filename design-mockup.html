@@ -142,12 +142,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .list-label{font-size:15px;color:var(--text-2);margin:16px 0 2px}
 
 /* Expense list */
-.exp-list{border-top:.5px solid var(--line-strong);padding-top:4px}
-/* A soft 20 pt fade at the top of the scrolling list, just under its top line,
-   so rows scrolling up fade out instead of being cut in half. It takes no
-   space (sticky, with a -20 pt margin), taps go through it, and it only shows
-   once the list is scrolled (app.js adds .scrolled), so at rest it never
-   fades the first heading. */
+.exp-list{border-top:.5px solid var(--line-strong)}
+/* The 4 pt under the line is a margin on the list's first item, not padding
+   on the list: a sticky item stays inside its scrolling box's padding, so with
+   padding the fade below would start 4 pt under the line. (The fade's -20 pt
+   margin and this 4 pt combine, so the first item still starts 4 pt down.) */
+.exp-list > :first-child{margin-top:4px}
+/* A soft 20 pt fade at the top of the scrolling list, starting exactly at its
+   top line (the top edge of the visible scroll area: no padding or margin in
+   between), so rows scrolling up fade out instead of being cut in half. It
+   takes no space (sticky, with a -20 pt margin), taps go through it, and it
+   only shows once the list is scrolled (app.js adds .scrolled), so at rest
+   it never fades the first heading. */
 .exp-list::before{content:"";display:block;position:sticky;top:0;z-index:1;height:20px;margin-bottom:-20px;background:linear-gradient(to bottom,var(--bg),transparent);pointer-events:none;opacity:0;transition:opacity .15s}
 .exp-list.scrolled::before{opacity:1}
 .section{display:flex;justify-content:space-between;font-size:14px;color:var(--text-2);padding:10px 0 2px}
@@ -534,7 +540,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <h3>Screen 3: Expense list</h3>
 <ul>
   <li>The same headline as the Category page, titled with the category name ("Fun", "$315 / $500", "$185 remaining").</li>
-  <li>The header and summary stay fixed. Only the list scrolls, and "Total spent" stays pinned at the bottom. Once the list is scrolled, rows scrolling up fade out in a soft 20 pt fade just under the line below the headline (it isn't there at rest, so it never fades the first heading). Rows scrolling down to the Total line fade out in a soft 44 pt fade just above it (from see-through to the page color) instead of being cut off; the list has 44 pt of room at its end, so the last row can scroll fully clear of the fade.</li>
+  <li>The header and summary stay fixed. Only the list scrolls, and "Total spent" stays pinned at the bottom. Once the list is scrolled, rows scrolling up fade out in a soft 20 pt fade that starts exactly at the line below the headline (it isn't there at rest, so it never fades the first heading). Rows scrolling down to the Total line fade out in a soft 44 pt fade just above it (from see-through to the page color) instead of being cut off; the list has 44 pt of room at its end, so the last row can scroll fully clear of the fade.</li>
   <li>Every row is at least 64 pt tall (Coming up, Spent, and the same rows on the income list and in "Recent in [group]"), the text and amount centred top-to-bottom.</li>
   <li>"Coming up": recurring bills still due this month, soonest first, in lighter text, with their total beside the heading.</li>
   <li>"Spent": everything already logged, newest first. "Total spent" counts only these, not Coming up.</li>
