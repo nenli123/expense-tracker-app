@@ -59,8 +59,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ===================== APP STYLES (from the mockup) ===================== */
 .content{padding:0 20px}
 
-/* Shared header: left slot | month | right slot */
-.header{height:44px;display:grid;grid-template-columns:34px 1fr 34px;align-items:center}
+/* Shared header: left slot | month | right slot.
+   14 pt below the status bar on every page, so the + circle (34 pt in the
+   44 pt row) has about 20 pt above it, the same as the 20 pt on its right. */
+.header{height:44px;margin-top:14px;display:grid;grid-template-columns:34px 1fr 34px;align-items:center}
 .month{display:flex;align-items:center;justify-content:center;gap:14px;font-size:17px;font-weight:500}
 .month .icon{font-size:18px;color:var(--text-2)}
 .home{font-size:22px;display:flex}
@@ -116,7 +118,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* Log expense: four blocks spread with equal gaps.
    The column fills the screen between the header and the bottom safe area
-   (the mockup's 720 pt = 852 - 54 status bar - 44 header - 34 home bar).
+   (the mockup's 706 pt = 852 - 54 status bar - 14 gap - 44 header - 34 home bar).
    flex:1 fills the space left under the header. If a very short phone can't
    fit the blocks, only this column scrolls.
    The equal gaps (the mockup's justify-content:space-evenly) are made with
