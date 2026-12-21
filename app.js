@@ -353,6 +353,17 @@ document.querySelectorAll('.go-home').forEach(function (b) { b.addEventListener(
 onSwipe(el('dashboard-view'), nextMonth, previousMonth, null);
 onSwipe(el('category-view'), nextMonth, previousMonth, goBack);
 onSwipe(el('list-view'), nextMonth, previousMonth, goBack);
+
+// The Expense list's (and income list's) scrolling list: once it's scrolled,
+// a soft fade shows just under its top line (style.css, .exp-list.scrolled),
+// so rows scrolling up fade out instead of being cut in half. At the top it
+// hides again, so it never fades the first heading.
+(function () {
+  const list = el('list-view').querySelector('.exp-list');
+  list.addEventListener('scroll', function () {
+    list.classList.toggle('scrolled', list.scrollTop > 0);
+  }, { passive: true });
+})();
 onSwipe(el('log-view'), null, null, goBack);
 
 // Tapping a group card on the Dashboard.
