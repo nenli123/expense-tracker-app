@@ -66,7 +66,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .header{height:44px;margin-top:14px;display:grid;grid-template-columns:34px 1fr 34px;align-items:center}
 .month{display:flex;align-items:center;justify-content:center;gap:14px;font-size:17px;font-weight:500}
 .month .icon{font-size:18px;color:var(--text-2)}
-.home{font-size:22px;display:flex}
+/* House icon (left slot) and trash icon (right slot, Edit pages): no circle,
+   both 22 pt with the usual icon lines (2 of 24 units, about 1.83 pt), level
+   with the + circle (the header row centres them).
+   The house's outline starts 1.83 pt inside its 22 pt box, so it moves 1.83 pt
+   left: its visible left edge is 20 pt from the screen edge.
+   The trash's outline ends 2.75 pt inside its box, so it moves 2.75 pt right:
+   its visible right edge is 20 pt from the screen edge, mirroring the house.
+   The trash is red. */
+.home,.trash{display:flex;font-size:22px}
+.home{margin-left:-1.83px}
+.trash{justify-self:end;margin-right:-2.75px;color:var(--red)}
 .plus{width:34px;height:34px;border:.5px solid var(--line-strong);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px}
 .page-title{text-align:center;font-size:17px;font-weight:500}
 
@@ -181,8 +191,6 @@ input.amount{display:block;width:100%;height:1.1em;margin:0;padding:0;border:0;b
 input.amount::placeholder{color:var(--text-2);opacity:1}
 /* Editing an old row with a negative amount: "−$12.00" in green, like the lists. */
 input.amount.negative{color:var(--green)}
-/* Edit expense: the trash icon in the header's right slot. */
-#log-delete{justify-self:end;color:var(--red)}
 
 /* The switch's halves are buttons (the mockup uses spans). The transparent border
    keeps the text from shifting when you switch. */

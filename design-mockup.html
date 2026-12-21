@@ -87,7 +87,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .header{height:44px;margin-top:14px;display:grid;grid-template-columns:34px 1fr 34px;align-items:center}
 .month{display:flex;align-items:center;justify-content:center;gap:14px;font-size:17px;font-weight:500}
 .month .icon{font-size:18px;color:var(--text-2)}
-.home{font-size:22px;display:flex}
+/* House icon (left slot) and trash icon (right slot, Edit pages): no circle,
+   both 22 pt with the usual icon lines (2 of 24 units, about 1.83 pt), level
+   with the + circle (the header row centres them).
+   The house's outline starts 1.83 pt inside its 22 pt box, so it moves 1.83 pt
+   left: its visible left edge is 20 pt from the screen edge.
+   The trash's outline ends 2.75 pt inside its box, so it moves 2.75 pt right:
+   its visible right edge is 20 pt from the screen edge, mirroring the house.
+   The trash is red. */
+.home,.trash{display:flex;font-size:22px}
+.home{margin-left:-1.83px}
+.trash{justify-self:end;margin-right:-2.75px;color:var(--red)}
 .plus{width:34px;height:34px;border:.5px solid var(--line-strong);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px}
 .page-title{text-align:center;font-size:17px;font-weight:500}
 
@@ -483,7 +493,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>Center: the month name with ‹ › arrows. Swiping left or right on the page also changes the month.</li>
   <li>When the month isn't in the current year, show the year too ("March 2027"), with a small "Today" button that jumps back to this month.</li>
   <li>Right: the + button opens Log expense.</li>
-  <li>Left: empty on the Dashboard. On deeper pages, a house icon that goes straight to the Dashboard. A swipe from the left edge of the screen goes back one level. Home-screen apps have no browser back button, so the app needs its own.</li>
+  <li>Left: empty on the Dashboard. On deeper pages, a house icon that goes straight to the Dashboard, with no circle: a 22 pt house with the usual icon lines, level with the + circle, its visible left edge 20 pt from the screen edge. A swipe from the left edge of the screen goes back one level. Home-screen apps have no browser back button, so the app needs its own.</li>
   <li>The chosen month carries through: picking March and tapping Food shows March's Food.</li>
 </ul>
 
@@ -557,7 +567,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <h3>Edit expense (screen 4, changed)</h3>
 <ul>
   <li>The same page as Log expense, opened from a "Spent" row with everything filled in: amount, category, description, date, tag and "I still owe someone".</li>
-  <li>Differences from screen 4: the title is "Edit expense"; the right slot of the header has a trash icon (22 pt, red); there's no Expense | Income switch; the button says "Save changes" (not the amount).</li>
+  <li>Differences from screen 4: the title is "Edit expense"; the right slot of the header has a red trash icon, no circle, 22 pt with the usual icon lines like the house, level with it, its visible right edge 20 pt from the screen edge, so the two mirror each other; there's no Expense | Income switch; the button says "Save changes" (not the amount).</li>
   <li>An old row with a negative amount shows its amount as "−$12.00" in green, and stays negative when saved.</li>
   <li>Save changes and the trash icon both go straight back to the list the row came from, with the numbers already updated. The house icon goes to the Dashboard and the edge swipe back to the list; both drop the changes.</li>
   <li>Deleting asks nothing first (no pop-ups anywhere in the app). The Undo bar (below) offers to take it back.</li>
