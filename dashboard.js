@@ -390,6 +390,24 @@ function summaryHtml(title, budget, spent, upcoming) {
 }
 
 /**
+ * One Dashboard card (only the Dashboard; the Category page keeps cardHtml):
+ * the group name, "$420 / $700" (what's used, spent + upcoming, over the
+ * budget), the bar, and "$280 remaining" under it ("$120 over" in red when
+ * over budget; the bar turns red as before). Tapping it opens the group.
+ */
+function dashCardHtml(card) {
+  const u = usage(card.budget, card.spent, card.upcoming);
+  return '<button type="button" class="card tap" data-group="' + escapeHtml(card.name) + '">' +
+    '<div class="card-top"><span class="card-name">' + escapeHtml(card.name) + '</span>' +
+      '<span class="card-amt">' + formatWholeMoney(u.used) +
+        '<span class="s-budget"> <span class="slash">/</span> ' + formatWholeMoney(u.budget) + '</span></span></div>' +
+    barHtml(u) +
+    '<div class="card-used' + (u.left < 0 ? ' over' : '') + '">' +
+      (u.left >= 0 ? formatWholeMoney(u.left) + ' remaining' : formatWholeMoney(-u.left) + ' over') + '</div>' +
+    '</button>';
+}
+
+/**
  * The Dashboard's headline (only the Dashboard; the Category page and the
  * Expense list keep summaryHtml): "Total spent", "$1,240 / $1,950" (what's
  * used, spent + upcoming, over the budget), "$710 remaining" (or "$120 over"
@@ -438,7 +456,7 @@ function renderDashboard(data, pending) {
   el('dash-summary').innerHTML = dashSummaryHtml(n.total.budget, n.total.spent, n.total.upcoming);
 
   // Tapping a card opens that group (app.js).
-  el('dash-cards').innerHTML = n.cards.map(function (card) { return cardHtml(card, 'data-group'); }).join('');
+  el('dash-cards').innerHTML = n.cards.map(dashCardHtml).join('');
 
   let facts = '';
   if (n.rent) {

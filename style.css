@@ -79,9 +79,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
-/* Dashboard headline, line 2: "$1,240 / $1,950". The spending is in the main
-   text colour; " / $1,950" in a grey only slightly lighter. The slash sits
-   1.5 pt higher, level with the numbers. */
+/* Dashboard headline, line 2: "$1,240 / $1,950", and the right side of the
+   Dashboard cards: "$420 / $700". The spending is in the main text colour;
+   " / $1,950" in a grey only slightly lighter. The slash sits 1.5 pt higher,
+   level with the numbers. */
 .s-budget{color:var(--text-soft)}
 .slash{position:relative;top:-1.5px}
 .ring{display:block;flex:none;width:116px;height:116px}
@@ -96,6 +97,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .over{color:var(--red)}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:10px 0 8px}
 .card-used{font-size:14px;color:var(--text-2)}
+/* Dashboard cards: the right side ("$420 / $700") in the title's size and weight */
+.card-amt{font-weight:500}
+/* "$120 over" under the bar stays red (.over comes before .card-used above) */
+.card-used.over{color:var(--red)}
 
 /* One-line facts under the Dashboard cards (Rent, Travel) */
 .fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
