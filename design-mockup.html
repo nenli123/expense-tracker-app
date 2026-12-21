@@ -104,14 +104,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Summary: text stack on the left, ring on the right.
    padding 0 36px + the page's 20px = 56 pt from each screen edge. */
 .summary{display:flex;align-items:center;justify-content:space-between;padding:0 36px;margin:10px 0 18px}
-/* Dashboard only: the text starts on the cards' left edge and the ring ends on
-   their right edge; the three lines are centred top-to-bottom on the ring. */
-.summary.dash{padding:0;justify-content:space-between}
+/* Dashboard, Category page and Expense list ("full"): the text starts on the
+   cards' left edge and the ring ends on their right edge; the three lines are
+   centred top-to-bottom on the ring. (The income list keeps the inset.) */
+.summary.full{padding:0;justify-content:space-between}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
-/* Dashboard headline, line 2: "$1,240 / $1,950", and the right side of the
-   Dashboard cards: "$420 / $700". The spending is in the main text colour;
+/* Headline line 2: "$1,240 / $1,950", and the right side of the cards:
+   "$420 / $700" (Dashboard, Category page, Expense list). The spending is in the main text colour;
    " / $1,950" in a grey only slightly lighter. The slash sits 1.5 pt higher,
    level with the numbers. */
 .s-budget{color:var(--text-soft)}
@@ -128,7 +129,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .over{color:var(--red)}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:10px 0 8px}
 .card-used{font-size:14px;color:var(--text-2)}
-/* Dashboard cards: the right side ("$420 / $700") in the title's size and weight */
+/* Cards: the right side ("$420 / $700") in the title's size and weight */
 .card-amt{font-weight:500}
 /* "$120 over" under the bar stays red (.over comes before .card-used above) */
 .card-used.over{color:var(--red)}
@@ -241,7 +242,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
     </header>
 
-    <section class="summary dash">
+    <section class="summary full">
       <div>
         <div class="s-title">Total spent</div>
         <div class="s-left">$1,388<span class="s-budget"> <span class="slash">/</span> $2,000</span></div>
@@ -292,11 +293,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
     </header>
 
-    <section class="summary">
+    <section class="summary full">
       <div>
         <div class="s-title">Food</div>
-        <div class="s-left">$180 left</div>
-        <div class="s-used">Used $420 of $600</div>
+        <div class="s-left">$420<span class="s-budget"> <span class="slash">/</span> $600</span></div>
+        <div class="s-used">$180 remaining</div>
       </div>
       <!-- 70% used, no upcoming -> 0.70 x 333 = 233.1 -->
       <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="70 percent used">
@@ -307,19 +308,19 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     </section>
 
     <div class="card">
-      <div class="card-top"><span class="card-name">Groceries</span><span>$12 left</span></div>
+      <div class="card-top"><span class="card-name">Groceries</span><span class="card-amt">$188<span class="s-budget"> <span class="slash">/</span> $200</span></span></div>
       <div class="bar"><div style="width:94%;background:var(--amber)"></div></div>
-      <div class="card-used">Used $188 of $200</div>
+      <div class="card-used">$12 remaining</div>
     </div>
     <div class="card">
-      <div class="card-top"><span class="card-name">Eating out</span><span>$90 left</span></div>
+      <div class="card-top"><span class="card-name">Eating out</span><span class="card-amt">$210<span class="s-budget"> <span class="slash">/</span> $300</span></span></div>
       <div class="bar"><div style="width:70%;background:var(--green)"></div></div>
-      <div class="card-used">Used $210 of $300</div>
+      <div class="card-used">$90 remaining</div>
     </div>
     <div class="card">
-      <div class="card-top"><span class="card-name">Drinks</span><span>$78 left</span></div>
+      <div class="card-top"><span class="card-name">Drinks</span><span class="card-amt">$22<span class="s-budget"> <span class="slash">/</span> $100</span></span></div>
       <div class="bar"><div style="width:22%;background:var(--green)"></div></div>
-      <div class="card-used">Used $22 of $100</div>
+      <div class="card-used">$78 remaining</div>
     </div>
 
     <div class="list-label">Recent in Food</div>
@@ -345,11 +346,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
     </header>
 
-    <section class="summary">
+    <section class="summary full">
       <div>
         <div class="s-title">Fun</div>
-        <div class="s-left">$185 left</div>
-        <div class="s-used">Used $315 of $500</div>
+        <div class="s-left">$315<span class="s-budget"> <span class="slash">/</span> $500</span></div>
+        <div class="s-used">$185 remaining</div>
       </div>
       <!-- used 63% -> 209.8 (light), spent 51.8% -> 172.5 (dark) -->
       <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="63 percent used">
@@ -484,7 +485,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>Green under 90% used, amber from 90% to 100%, red when over budget.</li>
   <li>Dark shade = spent. Light shade = upcoming: recurring bills due later this month that the script hasn't added yet.</li>
   <li>"Used" = spent + upcoming, so "left" and "used" always add up to the budget.</li>
-  <li>Over budget: on a Dashboard card, the line under the bar says "$X over" in red instead of "$X remaining" (the right side stays "$820 / $700"). On a Category page card, the right side says "$X over" in red instead of "$X left".</li>
+  <li>Over budget: on a card (Dashboard or Category page) and in a headline, the line under the bar or the amount says "$X over" in red instead of "$X remaining"; the right side stays "$820 / $700" in the normal style.</li>
 </ul>
 
 <h3>Shared header (Dashboard, Category page, Expense list)</h3>
@@ -502,7 +503,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The app opens here, on the current month.</li>
   <li>Summary: three lines and the ring. Line 1: "Total spent" (34 pt, weight 500). Line 2: "$1,388 / $2,000" (26 pt, weight 500): what's used (spent + upcoming) in the main text color, " / $2,000" (the budget) in <code>--text-soft</code>, a grey only slightly lighter (#48484A light, #C7C7CC dark), with the slash raised 1.5 pt so it sits level with the numbers. Line 3: "$612 remaining" (15 pt, secondary color), or "$X over" in red when over budget. The total covers Food, Needs and Wants only, not Rent or Travel.</li>
   <li>The text starts exactly on the cards' left edge and the ring's right edge lines up with the cards' right edge (no 56 pt inset, unlike the Category page and Expense list); the three lines are centred top-to-bottom on the ring.</li>
-  <li>Each card: the group name on the left and "$420 / $600" on the right, both 17 pt weight 500 (what's used, spent + upcoming, in the main text color; " / $600" in <code>--text-soft</code> with the slash raised 1.5 pt, like the headline); then the bar; then "$180 remaining" (14 pt, secondary color). The Category page's cards keep "$X left" and "Used $X of $Y".</li>
+  <li>Each card: the group name on the left and "$420 / $600" on the right, both 17 pt weight 500 (what's used, spent + upcoming, in the main text color; " / $600" in <code>--text-soft</code> with the slash raised 1.5 pt, like the headline); then the bar; then "$180 remaining" (14 pt, secondary color).</li>
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
   <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
   <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>
@@ -514,14 +515,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 <h3>Screen 2: Category page</h3>
 <ul>
-  <li>The summary's big title is the group name. Text and ring are each inset 56 pt from the screen edges.</li>
+  <li>The headline works like the Dashboard's: the group name (34 pt), "$420 / $600" (what's used over the budget, the budget in <code>--text-soft</code>, the slash raised 1.5 pt), "$180 remaining" (or "$X over" in red); the text on the cards' left edge and the ring's right edge on the cards' right edge, the lines centred on the ring.</li>
+  <li>The cards work like the Dashboard's: "$188 / $200" on the right, the bar (amber from 90%, red when over), "$12 remaining" under it.</li>
   <li>Category cards are full-width rows, never a grid. Tapping a card opens that category's Expense list.</li>
   <li>"Recent in [group]": the latest few expenses across the group, newest first, as "Name · Category · Date" plus the amount. Tapping a row opens that category's Expense list.</li>
 </ul>
 
 <h3>Screen 3: Expense list</h3>
 <ul>
-  <li>Same summary as the Category page, titled with the category name.</li>
+  <li>The same headline as the Category page, titled with the category name ("Fun", "$315 / $500", "$185 remaining").</li>
   <li>The header and summary stay fixed. Only the list scrolls, and "Total spent" stays pinned at the bottom.</li>
   <li>"Coming up": recurring bills still due this month, soonest first, in lighter text, with their total beside the heading.</li>
   <li>"Spent": everything already logged, newest first. "Total spent" counts only these, not Coming up.</li>

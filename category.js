@@ -108,6 +108,9 @@ function expenseRowHtml(item, kind, isLast) {
  * month's answer from the Sheet, or null while it's loading.
  */
 function renderExpenseList(categoryName, data, pending) {
+  // The headline runs edge to edge, like the Dashboard's. (The income list
+  // shares this spot and keeps the inset: see renderIncomeList.)
+  el('list-summary').className = 'summary full';
   if (!data) {
     el('list-summary').innerHTML = '';
     el('list-items').innerHTML = '';
@@ -191,6 +194,7 @@ function incomeSummaryHtml(n) {
  * answer from the Sheet, or null while it's loading.
  */
 function renderIncomeList(data, pending) {
+  el('list-summary').className = 'summary'; // inset 56 pt, as before
   el('list-total-label').textContent = 'Total income';
   if (!data) {
     el('list-summary').innerHTML = '';

@@ -83,14 +83,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Summary: text stack on the left, ring on the right.
    padding 0 36px + the page's 20px = 56 pt from each screen edge. */
 .summary{display:flex;align-items:center;justify-content:space-between;padding:0 36px;margin:10px 0 18px}
-/* Dashboard only: the text starts on the cards' left edge and the ring ends on
-   their right edge; the three lines are centred top-to-bottom on the ring. */
-.summary.dash{padding:0;justify-content:space-between}
+/* Dashboard, Category page and Expense list ("full"): the text starts on the
+   cards' left edge and the ring ends on their right edge; the three lines are
+   centred top-to-bottom on the ring. (The income list keeps the inset.) */
+.summary.full{padding:0;justify-content:space-between}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
-/* Dashboard headline, line 2: "$1,240 / $1,950", and the right side of the
-   Dashboard cards: "$420 / $700". The spending is in the main text colour;
+/* Headline line 2: "$1,240 / $1,950", and the right side of the cards:
+   "$420 / $700" (Dashboard, Category page, Expense list). The spending is in the main text colour;
    " / $1,950" in a grey only slightly lighter. The slash sits 1.5 pt higher,
    level with the numbers. */
 .s-budget{color:var(--text-soft)}
@@ -107,7 +108,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .over{color:var(--red)}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:10px 0 8px}
 .card-used{font-size:14px;color:var(--text-2)}
-/* Dashboard cards: the right side ("$420 / $700") in the title's size and weight */
+/* Cards: the right side ("$420 / $700") in the title's size and weight */
 .card-amt{font-weight:500}
 /* "$120 over" under the bar stays red (.over comes before .card-used above) */
 .card-used.over{color:var(--red)}

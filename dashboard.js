@@ -327,14 +327,16 @@ const SHADES = {
 
 // ----- Drawing -----
 
-function leftHtml(u) {
-  return u.left >= 0
-    ? formatWholeMoney(u.left) + ' left'
-    : formatWholeMoney(-u.left) + ' over';
+// "$420 / $700": what's used (spent + upcoming) over the budget, the budget
+// part in the lighter grey with the slash raised (style.css: .s-budget, .slash).
+function usedOfBudgetHtml(u) {
+  return formatWholeMoney(u.used) +
+    '<span class="s-budget"> <span class="slash">/</span> ' + formatWholeMoney(u.budget) + '</span>';
 }
 
-function usedText(u) {
-  return 'Used ' + formatWholeMoney(u.used) + ' of ' + formatWholeMoney(u.budget);
+// "$280 remaining", or "$120 over" when over budget (shown in red).
+function remainingText(u) {
+  return u.left >= 0 ? formatWholeMoney(u.left) + ' remaining' : formatWholeMoney(-u.left) + ' over';
 }
 
 function ringSvg(u) {
@@ -365,63 +367,33 @@ function barHtml(u) {
 }
 
 /**
- * One card: name, "$X left", the bar and "Used $X of $Y". It's a button you
- * can tap; dataName is what the tap opens, like 'data-group' or 'data-category'.
+ * One card (Dashboard and Category page): the name, "$420 / $700" on the
+ * right, the bar, and "$280 remaining" under it ("$120 over" in red when over
+ * budget, with a red bar; the right side stays normal). It's a button you can
+ * tap; dataName is what the tap opens, like 'data-group' or 'data-category'.
  */
 function cardHtml(card, dataName) {
   const u = usage(card.budget, card.spent, card.upcoming);
   return '<button type="button" class="card tap" ' + dataName + '="' + escapeHtml(card.name) + '">' +
     '<div class="card-top"><span class="card-name">' + escapeHtml(card.name) + '</span>' +
-    '<span' + (u.left < 0 ? ' class="over"' : '') + '>' + leftHtml(u) + '</span></div>' +
+      '<span class="card-amt">' + usedOfBudgetHtml(u) + '</span></div>' +
     barHtml(u) +
-    '<div class="card-used">' + usedText(u) + '</div>' +
+    '<div class="card-used' + (u.left < 0 ? ' over' : '') + '">' + remainingText(u) + '</div>' +
     '</button>';
 }
 
-// The summary at the top of a page: title, "$X left", "Used $X of $Y", ring.
+/**
+ * The headline at the top of a page (Dashboard, Category page, Expense list):
+ * the title ("Total spent", "Food", "Fun"), "$1,240 / $1,950", "$710
+ * remaining" (or "$120 over" in red), and the ring. The numbers are whole
+ * dollars that add up to the budget and match the ring's percentage.
+ */
 function summaryHtml(title, budget, spent, upcoming) {
   const u = usage(budget, spent, upcoming);
   return '<div>' +
       '<div class="s-title">' + escapeHtml(title) + '</div>' +
-      '<div class="s-left' + (u.left < 0 ? ' over' : '') + '">' + leftHtml(u) + '</div>' +
-      '<div class="s-used">' + usedText(u) + '</div>' +
-    '</div>' +
-    ringSvg(u);
-}
-
-/**
- * One Dashboard card (only the Dashboard; the Category page keeps cardHtml):
- * the group name, "$420 / $700" (what's used, spent + upcoming, over the
- * budget), the bar, and "$280 remaining" under it ("$120 over" in red when
- * over budget; the bar turns red as before). Tapping it opens the group.
- */
-function dashCardHtml(card) {
-  const u = usage(card.budget, card.spent, card.upcoming);
-  return '<button type="button" class="card tap" data-group="' + escapeHtml(card.name) + '">' +
-    '<div class="card-top"><span class="card-name">' + escapeHtml(card.name) + '</span>' +
-      '<span class="card-amt">' + formatWholeMoney(u.used) +
-        '<span class="s-budget"> <span class="slash">/</span> ' + formatWholeMoney(u.budget) + '</span></span></div>' +
-    barHtml(u) +
-    '<div class="card-used' + (u.left < 0 ? ' over' : '') + '">' +
-      (u.left >= 0 ? formatWholeMoney(u.left) + ' remaining' : formatWholeMoney(-u.left) + ' over') + '</div>' +
-    '</button>';
-}
-
-/**
- * The Dashboard's headline (only the Dashboard; the Category page and the
- * Expense list keep summaryHtml): "Total spent", "$1,240 / $1,950" (what's
- * used, spent + upcoming, over the budget), "$710 remaining" (or "$120 over"
- * in red), and the ring. The numbers are the same whole dollars as before,
- * so they still add up to the budget and match the ring's percentage.
- */
-function dashSummaryHtml(budget, spent, upcoming) {
-  const u = usage(budget, spent, upcoming);
-  return '<div>' +
-      '<div class="s-title">Total spent</div>' +
-      '<div class="s-left">' + formatWholeMoney(u.used) +
-        '<span class="s-budget"> <span class="slash">/</span> ' + formatWholeMoney(u.budget) + '</span></div>' +
-      '<div class="s-used' + (u.left < 0 ? ' over' : '') + '">' +
-        (u.left >= 0 ? formatWholeMoney(u.left) + ' remaining' : formatWholeMoney(-u.left) + ' over') + '</div>' +
+      '<div class="s-left">' + usedOfBudgetHtml(u) + '</div>' +
+      '<div class="s-used' + (u.left < 0 ? ' over' : '') + '">' + remainingText(u) + '</div>' +
     '</div>' +
     ringSvg(u);
 }
@@ -453,10 +425,10 @@ function renderDashboard(data, pending) {
 
   const n = dashboardNumbers(data, pending);
 
-  el('dash-summary').innerHTML = dashSummaryHtml(n.total.budget, n.total.spent, n.total.upcoming);
+  el('dash-summary').innerHTML = summaryHtml('Total spent', n.total.budget, n.total.spent, n.total.upcoming);
 
   // Tapping a card opens that group (app.js).
-  el('dash-cards').innerHTML = n.cards.map(dashCardHtml).join('');
+  el('dash-cards').innerHTML = n.cards.map(function (card) { return cardHtml(card, 'data-group'); }).join('');
 
   let facts = '';
   if (n.rent) {
