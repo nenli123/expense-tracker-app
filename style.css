@@ -116,11 +116,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* One-line facts under the Dashboard cards (Rent, Travel) */
 .fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
 
-/* "Recent in Food" list on the Category page */
+/* "Recent in Food" list on the Category page: its label, then rows exactly like
+   the Expense list's (.exp, below), the last one without a divider (.last). */
 .list-label{font-size:15px;color:var(--text-2);margin:16px 0 2px}
-.recent{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:.5px solid var(--line);font-size:15px}
-.recent:last-child{border-bottom:none}
-.recent .meta{font-size:14px;color:var(--text-2)}
 
 /* Expense list */
 .exp-list{border-top:.5px solid var(--line-strong);padding-top:4px}
@@ -264,13 +262,15 @@ input.switch:checked::after{transform:translateX(18px)}
    env(safe-area-inset-bottom), which the page already leaves free). */
 #list-view .summary{flex:none}
 #list-view .total{position:static;flex:none;margin-bottom:calc(30px - env(safe-area-inset-bottom, 0px))}
-/* Each row stays one line plus its date: a long name ends in "…". */
-#list-items .exp-text{min-width:0}
+/* Each row stays one line plus its date: a long name ends in "…". The same
+   for the Category page's "Recent" rows (#cat-recent), which are Expense
+   list rows too. */
+#list-items .exp-text,#cat-recent .exp-text{min-width:0}
 /* The name and date are spans (a row is a button, which may only hold spans);
    each still gets its own line. */
-#list-items .exp-name,#list-items .exp-date{display:block}
-#list-items .exp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#list-items .exp-amt{flex:none;white-space:nowrap;margin-left:12px}
+#list-items .exp-name,#list-items .exp-date,#cat-recent .exp-name,#cat-recent .exp-date{display:block}
+#list-items .exp-name,#cat-recent .exp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list-items .exp-amt,#cat-recent .exp-amt{flex:none;white-space:nowrap;margin-left:12px}
 
 /* Cards and "Recent" rows you can tap are buttons (the mockup uses divs).
    These make the buttons look the same as the pictures. Pressing one
@@ -278,14 +278,6 @@ input.switch:checked::after{transform:translateX(18px)}
 .tap{width:100%;text-align:left}
 button.card{display:block}
 .tap:active{background:var(--fill)}
-/* A "Recent" row stays on one line. When it doesn't fit, only the name
-   shrinks and ends in "…"; "· Category · Dec 11" and the amount never wrap.
-   (padding-left on .meta is the space between the name and "·".) */
-.recent-name{display:flex;align-items:baseline;min-width:0}
-.recent-desc{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recent .meta{flex:none;white-space:nowrap;padding-left:4px}
-.recent-amt{flex:none;white-space:nowrap;margin-left:12px}
-.recent.refund .recent-amt{color:var(--green)} /* old negative rows: green, like the Expense list */
 /* "Nothing yet" when a list is empty. */
 .empty-note{margin:0;padding:9px 0;font-size:15px;color:var(--text-2)}
 

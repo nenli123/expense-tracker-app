@@ -137,11 +137,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* One-line facts under the Dashboard cards (Rent, Travel) */
 .fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
 
-/* "Recent in Food" list on the Category page */
+/* "Recent in Food" list on the Category page: its label, then rows exactly like
+   the Expense list's (.exp, below), the last one without a divider (.last). */
 .list-label{font-size:15px;color:var(--text-2);margin:16px 0 2px}
-.recent{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:.5px solid var(--line);font-size:15px}
-.recent:last-child{border-bottom:none}
-.recent .meta{font-size:14px;color:var(--text-2)}
 
 /* Expense list */
 .exp-list{border-top:.5px solid var(--line-strong);padding-top:4px}
@@ -325,9 +323,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
     <div class="list-label">Recent in Food</div>
     <div>
-      <div class="recent"><span>Taco place <span class="meta">· Eating out · Dec 11</span></span><span>$24.50</span></div>
-      <div class="recent"><span>Coffee <span class="meta">· Drinks · Dec 10</span></span><span>$5.75</span></div>
-      <div class="recent"><span>Pizza night <span class="meta">· Eating out · Dec 9</span></span><span>$31.20</span></div>
+      <div class="exp"><div><div class="exp-name">Taco place</div><div class="exp-date">Eating out · Dec 11</div></div><span class="exp-amt">$24.50</span></div>
+      <div class="exp"><div><div class="exp-name">Coffee</div><div class="exp-date">Drinks · Dec 10</div></div><span class="exp-amt">$5.75</span></div>
+      <div class="exp last"><div><div class="exp-name">Pizza night</div><div class="exp-date">Eating out · Dec 9</div></div><span class="exp-amt">$31.20</span></div>
     </div>
   </div>
   <div class="homebar"></div>
@@ -518,7 +516,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The headline works like the Dashboard's: the group name (34 pt), "$420 / $600" (what's used over the budget, the budget in <code>--text-soft</code>, the slash raised 1.5 pt), "$180 remaining" (or "$X over" in red); the text on the cards' left edge and the ring's right edge on the cards' right edge, the lines centred on the ring.</li>
   <li>The cards work like the Dashboard's: "$188 / $200" on the right, the bar (amber from 90%, red when over), "$12 remaining" under it.</li>
   <li>Category cards are full-width rows, never a grid. Tapping a card opens that category's Expense list.</li>
-  <li>"Recent in [group]": the latest few expenses across the group, newest first, as "Name · Category · Date" plus the amount. Tapping a row opens that category's Expense list.</li>
+  <li>"Recent in [group]": the latest few expenses across the group, newest first, on two lines exactly like the Expense list's rows (screen 3): the description (16 pt) on top, "Eating out · Dec 11" under it (13 pt, secondary color, with the repeat icon for a Recurring one), the amount (16 pt) on the right, centred top-to-bottom, with the same row height and dividers (none after the last row). No description: the category is the name and the date stands alone. A long name ends in "…". Refunds are green with a minus sign. Tapping a row opens that category's Expense list.</li>
 </ul>
 
 <h3>Screen 3: Expense list</h3>

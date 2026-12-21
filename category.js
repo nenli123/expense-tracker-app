@@ -21,18 +21,26 @@ function categoryNumbers(data, monthExpenses, name) {
   };
 }
 
-// One "Recent" row: "Taco place · Eating out · Dec 11" and the amount.
-// With no description, the category is the name: "Groceries · Dec 11".
-// The row stays on one line: a long name is cut off with "…" (style.css).
-function recentHtml(expense) {
+/**
+ * One "Recent" row, exactly like an Expense list row: the description on
+ * top, "Eating out · Dec 14" under it (with the repeat icon for a Recurring
+ * one), the amount on the right. With no description, the category is the
+ * name and the date stands alone under it. A long name ends in "…"
+ * (style.css). Refunds are green. The last row has no divider (isLast).
+ * Tapping it opens that category's Expense list (data-category).
+ */
+function recentHtml(expense, isLast) {
   const description = String(expense.description || '').trim();
   const name = description || expense.category;
-  const meta = '· ' + (description ? expense.category + ' · ' : '') + shortDate(expense.date);
-  return '<button type="button" class="recent tap' + (expense.amount < 0 ? ' refund' : '') +
+  const meta = (description ? expense.category + ' · ' : '') + shortDate(expense.date);
+  const recurring = expense.tag === 'Recurring';
+  return '<button type="button" class="exp tap' + (expense.amount < 0 ? ' refund' : '') + (isLast ? ' last' : '') +
     '" data-category="' + escapeHtml(expense.category) + '">' +
-    '<span class="recent-name"><span class="recent-desc">' + escapeHtml(name) + '</span>' +
-    '<span class="meta">' + escapeHtml(meta) + '</span></span>' +
-    '<span class="recent-amt">' + formatMoney(expense.amount) + '</span>' +
+    '<span class="exp-text">' +
+      '<span class="exp-name">' + escapeHtml(name) + '</span>' +
+      '<span class="exp-date">' + escapeHtml(meta) + (recurring ? REPEAT_ICON : '') + '</span>' +
+    '</span>' +
+    '<span class="exp-amt">' + formatMoney(expense.amount) + '</span>' +
     '</button>';
 }
 
@@ -66,7 +74,7 @@ function renderCategoryPage(group, data, pending) {
     .slice(0, RECENT_COUNT);
   el('cat-recent-label').textContent = 'Recent in ' + group;
   el('cat-recent').innerHTML = recent.length > 0
-    ? recent.map(recentHtml).join('')
+    ? recent.map(function (e, i) { return recentHtml(e, i === recent.length - 1); }).join('')
     : '<p class="empty-note">Nothing yet</p>';
 }
 
