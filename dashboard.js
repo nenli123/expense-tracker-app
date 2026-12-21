@@ -389,6 +389,25 @@ function summaryHtml(title, budget, spent, upcoming) {
     ringSvg(u);
 }
 
+/**
+ * The Dashboard's headline (only the Dashboard; the Category page and the
+ * Expense list keep summaryHtml): "Total spent", "$1,240 / $1,950" (what's
+ * used, spent + upcoming, over the budget), "$710 remaining" (or "$120 over"
+ * in red), and the ring. The numbers are the same whole dollars as before,
+ * so they still add up to the budget and match the ring's percentage.
+ */
+function dashSummaryHtml(budget, spent, upcoming) {
+  const u = usage(budget, spent, upcoming);
+  return '<div>' +
+      '<div class="s-title">Total spent</div>' +
+      '<div class="s-left">' + formatWholeMoney(u.used) +
+        '<span class="s-budget"> <span class="slash">/</span> ' + formatWholeMoney(u.budget) + '</span></div>' +
+      '<div class="s-used' + (u.left < 0 ? ' over' : '') + '">' +
+        (u.left >= 0 ? formatWholeMoney(u.left) + ' remaining' : formatWholeMoney(-u.left) + ' over') + '</div>' +
+    '</div>' +
+    ringSvg(u);
+}
+
 // "$1,800 · autopaid Dec 1", "$1,800 · due Jan 1" or "Nothing logged".
 function rentText(rent) {
   if (rent.spentList.length > 0) {
@@ -416,7 +435,7 @@ function renderDashboard(data, pending) {
 
   const n = dashboardNumbers(data, pending);
 
-  el('dash-summary').innerHTML = summaryHtml('Total spend', n.total.budget, n.total.spent, n.total.upcoming);
+  el('dash-summary').innerHTML = dashSummaryHtml(n.total.budget, n.total.spent, n.total.upcoming);
 
   // Tapping a card opens that group (app.js).
   el('dash-cards').innerHTML = n.cards.map(function (card) { return cardHtml(card, 'data-group'); }).join('');

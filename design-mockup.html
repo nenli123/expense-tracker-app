@@ -20,6 +20,7 @@
   --bg:#FFFFFF;            /* app background */
   --text:#1D1D1F;          /* main text */
   --text-2:#6E6E73;        /* secondary text: "Used ...", dates, labels, chevrons */
+  --text-soft:#48484A;     /* only slightly lighter than the main text: " / $1,950" */
   --line:rgba(0,0,0,.09);  /* thin dividers between rows, empty part of bars */
   --line-strong:rgba(0,0,0,.18); /* card borders, + button, empty part of rings */
   --fill:#EFEFF1;          /* light grey fill: Today button, the line under the header, a switch track */
@@ -40,7 +41,7 @@
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0;
+    --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0; --text-soft:#C7C7CC;
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
@@ -49,7 +50,7 @@
 }
 /* Same dark colors, used by the preview buttons at the top of this file */
 :root[data-theme="dark"]{
-  --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0;
+  --page:#0B0B0C; --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0; --text-soft:#C7C7CC;
   --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
   --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
   --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
@@ -93,11 +94,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Summary: text stack on the left, ring on the right.
    padding 0 36px + the page's 20px = 56 pt from each screen edge. */
 .summary{display:flex;align-items:center;justify-content:space-between;padding:0 36px;margin:10px 0 18px}
-/* Dashboard only: "Total spend" is wider, so spread the two evenly instead */
-.summary.even{padding:0;justify-content:space-evenly}
+/* Dashboard only: the text starts on the cards' left edge and the ring ends on
+   their right edge; the three lines are centred top-to-bottom on the ring. */
+.summary.dash{padding:0;justify-content:space-between}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
+/* Dashboard headline, line 2: "$1,240 / $1,950". The spending is in the main
+   text colour; " / $1,950" in a grey only slightly lighter. The slash sits
+   1.5 pt higher, level with the numbers. */
+.s-budget{color:var(--text-soft)}
+.slash{position:relative;top:-1.5px}
 .ring{display:block;flex:none;width:116px;height:116px}
 .ring .track{fill:none;stroke:var(--line-strong);stroke-width:12}
 .ring .arc{fill:none;stroke-width:12}
@@ -219,11 +226,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="plus" aria-label="Log expense"><svg class="icon"><use href="#i-plus"/></svg></button>
     </header>
 
-    <section class="summary even">
+    <section class="summary dash">
       <div>
-        <div class="s-title">Total spend</div>
-        <div class="s-left">$612 left</div>
-        <div class="s-used">Used $1,388 of $2,000</div>
+        <div class="s-title">Total spent</div>
+        <div class="s-left">$1,388<span class="s-budget"> <span class="slash">/</span> $2,000</span></div>
+        <div class="s-used">$612 remaining</div>
       </div>
       <!-- Ring: r = 53, circumference = 2 x pi x 53 = 333.
            Light arc = used (spent + upcoming) = 69.4% -> 0.694 x 333 = 231.1
@@ -478,8 +485,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <h3>Screen 1: Dashboard</h3>
 <ul>
   <li>The app opens here, on the current month.</li>
-  <li>Summary: "Total spend", "$X left", "Used $X of $Y" and the ring. The total covers Food, Needs and Wants only, not Rent or Travel.</li>
-  <li>"Total spend" is wider than a category name, so here the text and ring are spread evenly (<code>justify-content: space-evenly</code>) instead of being inset 56 pt.</li>
+  <li>Summary: three lines and the ring. Line 1: "Total spent" (34 pt, weight 500). Line 2: "$1,388 / $2,000" (26 pt, weight 500): what's used (spent + upcoming) in the main text color, " / $2,000" (the budget) in <code>--text-soft</code>, a grey only slightly lighter (#48484A light, #C7C7CC dark), with the slash raised 1.5 pt so it sits level with the numbers. Line 3: "$612 remaining" (15 pt, secondary color), or "$X over" in red when over budget. The total covers Food, Needs and Wants only, not Rent or Travel.</li>
+  <li>The text starts exactly on the cards' left edge and the ring's right edge lines up with the cards' right edge (no 56 pt inset, unlike the Category page and Expense list); the three lines are centred top-to-bottom on the ring.</li>
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
   <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
   <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>

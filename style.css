@@ -8,6 +8,7 @@
   --bg:#FFFFFF;            /* app background */
   --text:#1D1D1F;          /* main text */
   --text-2:#6E6E73;        /* secondary text: "Used ...", dates, labels, chevrons */
+  --text-soft:#48484A;     /* only slightly lighter than the main text: " / $1,950" */
   --line:rgba(0,0,0,.09);  /* thin dividers between rows, empty part of bars */
   --line-strong:rgba(0,0,0,.18); /* card borders, + button, empty part of rings */
   --fill:#EFEFF1;          /* light grey fill: Today button, the line under the header, a switch track */
@@ -28,7 +29,7 @@
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
 @media (prefers-color-scheme: dark){
   :root{
-    --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0;
+    --bg:#1A1A1A; --text:#F2F2F2; --text-2:#9B9BA0; --text-soft:#C7C7CC;
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
@@ -72,11 +73,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* Summary: text stack on the left, ring on the right.
    padding 0 36px + the page's 20px = 56 pt from each screen edge. */
 .summary{display:flex;align-items:center;justify-content:space-between;padding:0 36px;margin:10px 0 18px}
-/* Dashboard only: "Total spend" is wider, so spread the two evenly instead */
-.summary.even{padding:0;justify-content:space-evenly}
+/* Dashboard only: the text starts on the cards' left edge and the ring ends on
+   their right edge; the three lines are centred top-to-bottom on the ring. */
+.summary.dash{padding:0;justify-content:space-between}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
+/* Dashboard headline, line 2: "$1,240 / $1,950". The spending is in the main
+   text colour; " / $1,950" in a grey only slightly lighter. The slash sits
+   1.5 pt higher, level with the numbers. */
+.s-budget{color:var(--text-soft)}
+.slash{position:relative;top:-1.5px}
 .ring{display:block;flex:none;width:116px;height:116px}
 .ring .track{fill:none;stroke:var(--line-strong);stroke-width:12}
 .ring .arc{fill:none;stroke-width:12}
