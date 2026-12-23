@@ -80,7 +80,10 @@ function openCategory(category) {
   showPage({ name: 'list', category: category, back: page });
 }
 
-// Tapping the Income line on the Dashboard: that month's income list.
+// Tapping the cash flow box on the Dashboard ("At a glance"): the income
+// list for the shown month (the current month: the section only shows
+// there). It opens on this month, not on the month the box is about, so
+// going back finds the Dashboard as you left it; swipe right for last month.
 function openIncomeList() {
   showPage({ name: 'list', income: true, back: page });
 }
@@ -239,7 +242,14 @@ function drawPage() {
   if (page.name === 'category') renderCategoryPage(page.group, data, changesOnPhone(data));
   else if (page.name === 'list' && page.income) renderIncomeList(data, changesOnPhone(data));
   else if (page.name === 'list') renderExpenseList(page.category, data, changesOnPhone(data));
-  else renderDashboard(data, changesOnPhone(data), nextYearOnPhone());
+  else renderDashboard(data, changesOnPhone(data), lastMonthOnPhone(), nextYearOnPhone());
+}
+
+// Last month, if it's on the phone, with its phone changes, as { data,
+// pending }; or null. The Dashboard's "At a glance" boxes use it.
+function lastMonthOnPhone() {
+  const data = monthCache[shiftMonth(shownMonth, -1)];
+  return data ? { data: data, pending: changesOnPhone(data) } : null;
 }
 
 // A month of next year that's on the phone (normally next month, in
@@ -280,8 +290,11 @@ async function loadMonth(month) {
       setStatus('');
       drawPage();
       loadNeighbours(month);
-    } else if (page.name === 'dashboard' && month === shiftMonth(shownMonth, 1)) {
-      drawPage(); // in December, next month has next year's travel budget ("At a glance")
+    } else if (page.name === 'dashboard' &&
+               (month === shiftMonth(shownMonth, -1) || month === shiftMonth(shownMonth, 1))) {
+      // "At a glance" uses last month, and in December next month (next
+      // year's travel budget), so draw it again when they arrive.
+      drawPage();
     }
   } catch (err) {
     if (loadNumbers[month] !== myNumber) return;
@@ -377,13 +390,13 @@ onSwipe(el('list-view'), nextMonth, previousMonth, goBack);
 })();
 onSwipe(el('log-view'), null, null, goBack);
 
-// Tapping a group card on the Dashboard.
-// Tapping the Income line on the Dashboard (the Rent and Travel lines
-// aren't buttons).
-el('dash-facts').addEventListener('click', function (event) {
+// Tapping the cash flow box on the Dashboard (the other boxes, and the
+// Travel line, aren't buttons).
+el('dash-glance').addEventListener('click', function (event) {
   if (event.target.closest('[data-open="income"]')) openIncomeList();
 });
 
+// Tapping a group card on the Dashboard.
 el('dash-cards').addEventListener('click', function (event) {
   const card = event.target.closest('[data-group]');
   if (card) openGroup(card.dataset.group);

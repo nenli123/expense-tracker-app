@@ -154,7 +154,7 @@ function renderExpenseList(categoryName, data, pending) {
 }
 
 
-// ----- Income list (the Dashboard's Income line) -----
+// ----- Income list (opened from the Dashboard's cash flow box) -----
 
 /**
  * One income row: the description (or the source, if there's none), with
@@ -178,8 +178,8 @@ function incomeRowHtml(item) {
 
 /**
  * The summary: "Income", the month's total, and under it "On track for 9%"
- * (the current month) or "Saved $900 · 28%" (other months), the same numbers
- * as the Dashboard's Income line. No ring: income has no budget.
+ * (the current month) or "Saved $900 · 28%" (other months), worked out by
+ * incomeNumbers (dashboard.js). No ring: income has no budget.
  */
 function incomeSummaryHtml(n) {
   let under = '';

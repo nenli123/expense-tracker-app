@@ -1,6 +1,5 @@
-// The Dashboard (screen 1): total spend, one card per group, then Rent,
-// Travel and Income as one-line facts, and on the current month the
-// "At a glance" boxes.
+// The Dashboard (screen 1): total spend, one card per group, then on the
+// current month the "At a glance" boxes (on other months, the Travel line).
 //
 // The numbers come from the Sheet (app.js loads them), with anything still
 // waiting in the outbox put in, so a new expense or a change counts the
@@ -13,7 +12,7 @@
 // - Green under 90% used, amber from 90% to 100%, red when over budget.
 // - Dark shade = spent, light shade = upcoming.
 // - The total and the cards cover every group except Rent and Travel
-//   (today: Food, Needs, Wants). Rent and Travel are one-line facts.
+//   (today: Food, Needs, Wants).
 // - Travel compares the whole year's travel with that year's budget, and is
 //   hidden in a year with no travel budget (missing or $0).
 
@@ -197,14 +196,12 @@ function dashboardNumbers(data, pending) {
     cards: cards,
     // Every category the total counts (Food, Needs and Wants), for "At a glance".
     totalCategories: [].concat.apply([], groups.map(categoriesIn)),
-    rent: categoriesIn(RENT_GROUP).length > 0 ? totalsFor(RENT_GROUP) : null,
     travel: {
       year: data.travel.year,
       budget: data.travel.budget,
       // The Sheet's total for the year, with the changes on this phone.
       spent: travelSpentWith(data, pending)
-    },
-    income: incomeNumbers(data, pending, monthExpenses)
+    }
   };
 }
 
@@ -217,10 +214,11 @@ function dashboardNumbers(data, pending) {
  * Travel too; upcoming bills don't count). Changes on this phone count too.
  * Returns { count, total, spending, saved, rate, projection } (rate: 0.22 = 22%).
  *
+ * Used by the income list's summary and the "At a glance" cash flow box.
  * For the current month (by the phone's date), projection is how the month
- * is on track to end (see projectSpending), and the line says "on track for
- * N%" instead. Past and future months: projection is null, and the line says
- * "saved N%" from the real numbers, matching the Sheet's Cash flow.
+ * is on track to end (see projectSpending): the income list says "On track
+ * for N%". Past and future months: projection is null, and the numbers are
+ * the real ones, matching the Sheet's Cash flow ("Saved $900 · 28%").
  * today: 'yyyy-MM-dd' (the phone's date; a test can pass another).
  */
 function incomeNumbers(data, pending, monthExpenses, today) {
@@ -288,43 +286,64 @@ function projectSpending(data, monthExpenses, today, onlyCategories) {
   };
 }
 
-// "$3,200 · saved 22%" for a past or future month; for the current month
-// "$3,200 · on track for 9%". Negative: "saved −15%", "on track for −15%".
-function incomeText(income) {
-  return formatWholeMoney(income.total) + ' · ' + (income.projection ? 'on track for ' : 'saved ') +
-    pctText(income.projection ? income.projection.rate : income.rate);
-}
-
-
 // ----- At a glance (current month only) -----
 // Four small boxes under the cards, 2 x 2. Each is { label, value, signal,
-// tone } where value is a number of dollars (or null for "N/A"), signal is
-// the text on the right ("+$72", "82%"; '' for none) and tone its colour:
-// 'good' (green), 'warn' (orange) or 'bad' (red).
-// Step 1: Projected spending and Travel left. The other two show N/A for now.
+// tone, open } where value is a number of dollars (or null for "N/A"),
+// signal is the text on the right ("+$72", "82%"; none with N/A), tone its
+// colour: 'good' (green), 'warn' (orange) or 'bad' (red), and open (the cash
+// flow box only) makes the box a button: 'income' opens the income list.
 
 const GLANCE_MIN_DAYS = 6; // Projected spending shows N/A on days 1 to 5: the pace is too jumpy then
 const TRAVEL_LOW_SHARE = 0.2; // Travel left goes orange under 20% of the budget left
 
 /**
- * The four boxes. n: dashboardNumbers for the current month. nextYear (or
- * null): another month's answer in next year with its phone changes, as
- * { data, pending }, used for Travel when this year has no travel budget.
+ * The four boxes: last month's spending, Projected spending, last month's
+ * cash flow, Travel left. n: dashboardNumbers for the current month.
+ * lastMonth and nextYear (each null if not on the phone yet): last month's
+ * answer, and a month of next year (for Travel when this year has no travel
+ * budget), each with its phone changes, as { data, pending }.
  */
-function glanceBoxes(data, n, monthExpenses, nextYear, today) {
+function glanceBoxes(data, n, monthExpenses, lastMonth, nextYear, today) {
   today = today || todayText();
-  const lastMonth = monthName(shiftMonth(data.month, -1));
+  const lastName = monthName(shiftMonth(data.month, -1));
   return [
-    { label: lastMonth + ' spending', value: null },
+    lastMonthSpendingBox(lastName, lastMonth),
     projectedBox(data, n, monthExpenses, today),
-    { label: lastMonth + ' cash flow', value: null },
+    cashFlowBox(lastName, lastMonth, today),
     travelBox(n.travel, nextYear)
   ];
 }
 
+// The signal for spending against a budget: "+$60" orange if over, "−$130"
+// green if under ("$0" green when exactly on budget).
+function overUnderSignal(box, diff) {
+  box.signal = diff > 0 ? '+' + formatWholeMoney(diff) : formatWholeMoney(diff); // −$130 has its minus already
+  box.tone = diff > 0 ? 'warn' : 'good';
+  return box;
+}
+
+/**
+ * "November spending": everything spent last month in Food, Needs and Wants
+ * (the headline's basis: no Rent, no Travel, no upcoming bills), the phone's
+ * changes included. Signal: spending − that month's budget. N/A if that
+ * month has no expenses in them (or isn't on the phone yet).
+ */
+function lastMonthSpendingBox(lastName, lastMonth) {
+  const box = { label: lastName + ' spending', value: null };
+  if (!lastMonth) return box;
+  const ln = dashboardNumbers(lastMonth.data, lastMonth.pending);
+  const counted = expensesForMonth(lastMonth.data, lastMonth.pending).filter(function (e) {
+    return ln.totalCategories.indexOf(e.category) !== -1;
+  });
+  if (counted.length === 0) return box;
+  // Whole dollars first, so the number and the signal always add up to the budget.
+  box.value = Math.round(ln.total.spent);
+  return overUnderSignal(box, box.value - Math.round(ln.total.budget));
+}
+
 /**
  * "Projected spending": Food, Needs and Wants (the headline's total) at the
- * current pace, worked out like the Income line's "on track for" (see
+ * current pace, worked out like the income list's "On track for" (see
  * projectSpending): bills charged + bills to come + everyday spending ÷ days
  * passed × days in the month. Signal: projected − budget, "+$72" orange
  * (over) or "−$130" green (under). N/A on days 1 to 5.
@@ -332,12 +351,26 @@ function glanceBoxes(data, n, monthExpenses, nextYear, today) {
 function projectedBox(data, n, monthExpenses, today) {
   const box = { label: 'Projected spending', value: null };
   if (Number(today.slice(8, 10)) < GLANCE_MIN_DAYS) return box;
-  // Whole dollars first, so the number and the signal always add up to the budget.
-  const projected = Math.round(projectSpending(data, monthExpenses, today, n.totalCategories).total);
-  const diff = projected - Math.round(n.total.budget);
-  box.value = projected;
-  box.signal = diff > 0 ? '+' + formatWholeMoney(diff) : formatWholeMoney(diff); // −$130 has its minus already
-  box.tone = diff > 0 ? 'warn' : 'good';
+  box.value = Math.round(projectSpending(data, monthExpenses, today, n.totalCategories).total);
+  return overUnderSignal(box, box.value - Math.round(n.total.budget));
+}
+
+/**
+ * "November cash flow": last month's income − all its spending (every
+ * expense dated in it, Rent and Travel too), the same as the Sheet's Cash
+ * flow "Saved" (see incomeNumbers). Signal: that as a % of income, green
+ * (orange if negative). N/A if that month has no income. Tapping the box
+ * opens the income list (it's the way in, now that the Income line is gone).
+ */
+function cashFlowBox(lastName, lastMonth, today) {
+  const box = { label: lastName + ' cash flow', value: null, open: 'income' };
+  if (!lastMonth) return box;
+  const inc = incomeNumbers(lastMonth.data, lastMonth.pending,
+    expensesForMonth(lastMonth.data, lastMonth.pending), today);
+  if (inc.count === 0) return box;
+  box.value = Math.round(inc.saved);
+  box.signal = pctText(inc.rate);
+  box.tone = inc.saved < 0 ? 'warn' : 'good';
   return box;
 }
 
@@ -366,6 +399,8 @@ function travelBox(travel, nextYear) {
   return box;
 }
 
+// A box you can tap is a button, and a button may only hold spans, so every
+// box uses spans (style.css makes each one its own line).
 function glanceHtml(boxes) {
   return '<div class="glance-label">At a glance</div><div class="glance">' +
     boxes.map(function (b) {
@@ -373,8 +408,11 @@ function glanceHtml(boxes) {
         ? '<span class="glance-value na">N/A</span>'
         : '<span class="glance-value">' + formatWholeMoney(b.value) + '</span>' +
           (b.signal ? '<span class="glance-signal ' + b.tone + '">' + b.signal + '</span>' : '');
-      return '<div class="glance-box"><div class="glance-name">' + escapeHtml(b.label) + '</div>' +
-        '<div class="glance-row">' + value + '</div></div>';
+      const inside = '<span class="glance-name">' + escapeHtml(b.label) + '</span>' +
+        '<span class="glance-row">' + value + '</span>';
+      return b.open
+        ? '<button type="button" class="glance-box tap" data-open="' + b.open + '">' + inside + '</button>'
+        : '<div class="glance-box">' + inside + '</div>';
     }).join('') +
     '</div>';
 }
@@ -488,26 +526,13 @@ function summaryHtml(title, budget, spent, upcoming) {
     ringSvg(u);
 }
 
-// "$1,800 · autopaid Dec 1", "$1,800 · due Jan 1" or "Nothing logged".
-function rentText(rent) {
-  if (rent.spentList.length > 0) {
-    const latest = rent.spentList.reduce(function (a, b) { return a.date > b.date ? a : b; });
-    const auto = rent.spentList.every(function (e) { return e.tag === 'Recurring'; });
-    return formatWholeMoney(sumAmounts(rent.spentList)) + ' · ' + (auto ? 'autopaid ' : 'paid ') + shortDate(latest.date);
-  }
-  if (rent.upcomingList.length > 0) {
-    return formatWholeMoney(sumAmounts(rent.upcomingList)) + ' · due ' + shortDate(rent.upcomingList[0].date);
-  }
-  return 'Nothing logged';
-}
-
 /**
  * Draws the Dashboard. data is the shown month's answer from the Sheet, or
  * null while it's loading. (app.js draws the month name in the header.)
- * nextYear (or null): a month of next year that's on the phone, as { data,
- * pending }, for the Travel box when this year has no travel budget.
+ * lastMonth and nextYear (each null if not on the phone): last month, and a
+ * month of next year, as { data, pending }, for the "At a glance" boxes.
  */
-function renderDashboard(data, pending, nextYear) {
+function renderDashboard(data, pending, lastMonth, nextYear) {
   if (!data) {
     el('dash-summary').innerHTML = '';
     el('dash-cards').innerHTML = '';
@@ -525,27 +550,21 @@ function renderDashboard(data, pending, nextYear) {
   // Tapping a card opens that group (app.js).
   el('dash-cards').innerHTML = n.cards.map(function (card) { return cardHtml(card, 'data-group'); }).join('');
 
+  // The Travel line: the only one-line fact left (the Rent and Income lines
+  // were replaced by "At a glance"). Hidden when the year has no travel
+  // budget (missing or $0), and on the current month, where the "Travel
+  // left" box takes its place.
   let facts = '';
-  if (n.rent) {
-    facts += '<div class="fact"><span>' + escapeHtml(RENT_GROUP) + '</span><span>' + rentText(n.rent) + '</span></div>';
-  }
-  // Hidden when the year has no travel budget (missing or $0), and on the
-  // current month, where the "Travel left" box takes its place.
   if (n.travel.budget > 0 && !glance) {
     const over = n.travel.spent > n.travel.budget;
     facts += '<div class="fact"><span>Travel ' + n.travel.year + '</span>' +
       '<span' + (over ? ' class="over"' : '') + '>' + formatWholeMoney(n.travel.spent) + ' of ' +
       formatWholeMoney(n.travel.budget) + '</span></div>';
   }
-  // Income, under Rent and Travel. Hidden in a month with no income.
-  // Tapping it opens that month's income list (app.js).
-  if (n.income.count > 0) {
-    facts += '<button type="button" class="fact tap" data-open="income"><span>Income</span><span>' +
-      incomeText(n.income) + '</span></button>';
-  }
   el('dash-facts').innerHTML = facts;
 
+  // Tapping the cash flow box opens the income list (app.js).
   el('dash-glance').innerHTML = glance
-    ? glanceHtml(glanceBoxes(data, n, expensesForMonth(data, pending), nextYear))
+    ? glanceHtml(glanceBoxes(data, n, expensesForMonth(data, pending), lastMonth, nextYear))
     : '';
 }

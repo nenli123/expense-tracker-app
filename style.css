@@ -28,6 +28,7 @@
   --glance-label:#6E6E73;  /* their small label */
   --signal-green:#639922;  /* their green and orange signals: the bar colours in light mode, */
   --signal-orange:#BA7517; /* brighter in dark mode so the small text isn't dim */
+  --glance-press:#E5E5EA;  /* the cash flow box while it's pressed */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -38,7 +39,7 @@
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
     --undo-bg:#2C2C2E;     /* a little lighter than the page */
-    --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A;
+    --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A; --glance-press:#3A3A3C;
   }
 }
 
@@ -91,6 +92,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
    cards' left edge and the ring ends on their right edge; the three lines are
    centred top-to-bottom on the ring. (The income list keeps the inset.) */
 .summary.full{padding:0;justify-content:space-between}
+/* Centring the text block's box leaves the letters 2.5 pt low (the box has
+   line spacing above "Total spent" and under "$X remaining"), so it moves
+   up 2.5 pt: the middle between the top of "Total spent" and the baseline
+   of "$X remaining" is level with the ring's centre. */
+.summary.full > div:first-child{position:relative;top:-2.5px}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
@@ -117,7 +123,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* "$120 over" under the bar stays red (.over comes before .card-used above) */
 .card-used.over{color:var(--red)}
 
-/* One-line facts under the Dashboard cards (Rent, Travel) */
+/* One-line facts under the Dashboard cards (Travel, on months other than the current one) */
 .fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
 
 /* "Recent in Food" list on the Category page: its label, then rows exactly like
@@ -216,11 +222,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
      about 1.8 pt above its capitals, so the top padding is 12 pt.
    - The number's baseline is 14 pt above the bottom edge: the font keeps
      about 3 pt under its baseline, so the bottom padding is 11 pt.
-   That leaves a clear gap of about 12 pt between the label and the number. */
-.glance-box{height:66px;border-radius:16px;background:var(--glance-bg);padding:12px 14px 11px;display:flex;flex-direction:column;justify-content:space-between}
+   That leaves a clear gap of about 12 pt between the label and the number.
+   Left and right: 14.5 pt, the same as the cards (14 pt padding inside a
+   0.5 pt border), so the text lines up with Food / Needs / Wants. */
+.glance-box{height:66px;border-radius:16px;background:var(--glance-bg);padding:12px 14.5px 11px;display:flex;flex-direction:column;justify-content:space-between}
 /* (The 2 pt padding and -2 pt margin keep the "g" and "p" of a label from
    being clipped by overflow:hidden, without moving anything.) */
-.glance-name{font-size:13px;line-height:1;padding-bottom:2px;margin-bottom:-2px;color:var(--glance-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glance-name{display:block;font-size:13px;line-height:1;padding-bottom:2px;margin-bottom:-2px;color:var(--glance-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .glance-row{display:flex;justify-content:space-between;align-items:baseline}
 .glance-value{font-size:20px;font-weight:500;line-height:1}
 .glance-value.na{color:#8E8E93}  /* "N/A": no signal */
@@ -228,6 +236,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .glance-signal.good{color:var(--signal-green)}
 .glance-signal.warn{color:var(--signal-orange)}
 .glance-signal.bad{color:var(--red)}
+/* The cash flow box is a button: tapping it opens the income list. Pressed,
+   it turns a shade darker (light mode) or lighter (dark mode). */
+.glance-box.tap{width:100%;text-align:left}
+.glance-box.tap:active{background:var(--glance-press)}
 /* =================== END OF APP STYLES =================== */
 
 

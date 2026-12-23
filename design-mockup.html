@@ -40,6 +40,7 @@
   --glance-label:#6E6E73;  /* their small label */
   --signal-green:#639922;  /* their green and orange signals: the bar colours in light mode, */
   --signal-orange:#BA7517; /* brighter in dark mode so the small text isn't dim */
+  --glance-press:#E5E5EA;  /* the cash flow box while it's pressed */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -49,7 +50,7 @@
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-    --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A;
+    --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A; --glance-press:#3A3A3C;
   }
 }
 /* Same dark colors, used by the preview buttons at the top of this file */
@@ -58,7 +59,7 @@
   --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
   --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
   --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-  --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A;
+  --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A; --glance-press:#3A3A3C;
 }
 
 *{box-sizing:border-box}
@@ -112,6 +113,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
    cards' left edge and the ring ends on their right edge; the three lines are
    centred top-to-bottom on the ring. (The income list keeps the inset.) */
 .summary.full{padding:0;justify-content:space-between}
+/* Centring the text block's box leaves the letters 2.5 pt low (the box has
+   line spacing above "Total spent" and under "$X remaining"), so it moves
+   up 2.5 pt: the middle between the top of "Total spent" and the baseline
+   of "$X remaining" is level with the ring's centre. */
+.summary.full > div:first-child{position:relative;top:-2.5px}
 .s-title{font-size:34px;font-weight:500;line-height:1.15}
 .s-left{font-size:26px;font-weight:500;line-height:1.2;margin-top:10px}
 .s-used{font-size:15px;margin-top:2px;color:var(--text-2)}
@@ -138,7 +144,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* "$120 over" under the bar stays red (.over comes before .card-used above) */
 .card-used.over{color:var(--red)}
 
-/* One-line facts under the Dashboard cards (Rent, Travel) */
+/* One-line facts under the Dashboard cards (Travel, on months other than the current one) */
 .fact{border-top:.5px solid var(--line);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px;color:var(--text-2)}
 
 /* "Recent in Food" list on the Category page: its label, then rows exactly like
@@ -230,11 +236,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
      about 1.8 pt above its capitals, so the top padding is 12 pt.
    - The number's baseline is 14 pt above the bottom edge: the font keeps
      about 3 pt under its baseline, so the bottom padding is 11 pt.
-   That leaves a clear gap of about 12 pt between the label and the number. */
-.glance-box{height:66px;border-radius:16px;background:var(--glance-bg);padding:12px 14px 11px;display:flex;flex-direction:column;justify-content:space-between}
+   That leaves a clear gap of about 12 pt between the label and the number.
+   Left and right: 14.5 pt, the same as the cards (14 pt padding inside a
+   0.5 pt border), so the text lines up with Food / Needs / Wants. */
+.glance-box{height:66px;border-radius:16px;background:var(--glance-bg);padding:12px 14.5px 11px;display:flex;flex-direction:column;justify-content:space-between}
 /* (The 2 pt padding and -2 pt margin keep the "g" and "p" of a label from
    being clipped by overflow:hidden, without moving anything.) */
-.glance-name{font-size:13px;line-height:1;padding-bottom:2px;margin-bottom:-2px;color:var(--glance-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glance-name{display:block;font-size:13px;line-height:1;padding-bottom:2px;margin-bottom:-2px;color:var(--glance-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .glance-row{display:flex;justify-content:space-between;align-items:baseline}
 .glance-value{font-size:20px;font-weight:500;line-height:1}
 .glance-value.na{color:#8E8E93}  /* "N/A": no signal */
@@ -242,6 +250,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .glance-signal.good{color:var(--signal-green)}
 .glance-signal.warn{color:var(--signal-orange)}
 .glance-signal.bad{color:var(--red)}
+/* The cash flow box is a button: tapping it opens the income list. Pressed,
+   it turns a shade darker (light mode) or lighter (dark mode). */
+.glance-box.tap{width:100%;text-align:left}
+.glance-box.tap:active{background:var(--glance-press)}
 /* =================== END OF APP STYLES =================== */
 
 /* ----- Design rules section (not part of the app) ----- */
@@ -321,8 +333,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <div class="bar"><div style="width:45.5%;background:var(--green)"></div><div style="width:23.9%;background:var(--green-light)"></div></div>
       <div class="card-used">$337 remaining</div>
     </div>
-
-    <div class="fact"><span>Rent</span><span>$1,800 · autopaid Dec 1</span></div>
 
     <!-- At a glance: current month only. Shows both cases: over (orange) and under (green). -->
     <div class="glance-label">At a glance</div>
@@ -561,15 +571,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>The text starts exactly on the cards' left edge and the ring's right edge lines up with the cards' right edge (no 56 pt inset, unlike the Category page and Expense list); the three lines are centred top-to-bottom on the ring.</li>
   <li>Each card: the group name on the left and "$420 / $600" on the right, both 17 pt weight 500 (what's used, spent + upcoming, in the main text color; " / $600" in <code>--text-soft</code> with the slash raised 1.5 pt, like the headline); then the bar; then "$180 remaining" (14 pt, secondary color).</li>
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
-  <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
-  <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget, and on the current month, where the "Travel left" box takes its place.</li>
-  <li>Income is a one-line fact under Travel (not drawn above), like the others: "Income" on the left, the month's income and a whole percentage on the right. Tapping it (it shades lightly when pressed) opens that month's income list (below). The line is hidden in months with no income. Negative percentages show with a minus sign ("−15%").</li>
-  <li>Past and future months: "$3,200 · saved 22%", worked out the same way as the Cash flow section on the Sheet's Dashboard tab: (income − all spending) ÷ income, where all spending is every expense dated in the month, in every category (Rent and Travel too; upcoming bills don't count).</li>
-  <li>The current month (by the phone's date): "$5,000 · on track for 9%", a projection of how the month will end, so it won't match the Sheet's Cash flow. Projected spending = bills charged (this month's expenses tagged Recurring, as they are) + bills to come (recurring bills still due this month that the 5am job hasn't added, the same as the Recurring tab's Next date in this month) + Travel (this month's Travel expenses, as they are) + everyday spending (every other expense this month, including ones still on the phone) ÷ days passed (counting today) × days in the month. Only everyday spending is stretched. N = (income − projected spending) ÷ income, rounded to a whole number.</li>
-  <li>"At a glance" (current month only; hidden on other months), under the cards and one-line facts: the label (14 pt, secondary color, like "Spent" / "Coming up"), then 4 boxes in a 2 × 2 grid, 12 pt apart, on the cards' left and right edges. Each box is 66 pt tall, 16 pt corners, no border, filled <code>--glance-bg</code> (#F2F2F7 light, #2C2C2E dark), 14 pt padding: a 13 pt label (<code>--glance-label</code>: #6E6E73 light, #AEAEB2 dark), then the number (20 pt, weight 500, whole dollars, main text color) with an optional signal on the right (16 pt, weight 500) on the same baseline. "N/A" shows in #8E8E93 with no signal. Green = good, orange = watch out, red (<code>--red</code>) = over budget: <code>--signal-green</code> and <code>--signal-orange</code>, the bar colours in light mode (#639922, #BA7517) and brighter in dark mode (#97C459, #D4954A), where the bar colours look dim as small text.</li>
-  <li>Top left, "November spending" (last month's name): everything spent last month in Food, Needs and Wants (the headline's basis, so no Rent or Travel). Signal: spending − that month's budget, "+$60" orange if over, "−$130" green if under. N/A if that month has no expenses.</li>
-  <li>Top right, "Projected spending": this month's Food, Needs and Wants at the current pace, the same way as the Income line's "on track for" but without Rent and Travel: bills charged (tagged Recurring) + bills to come + everyday spending ÷ days passed (counting today) × days in the month. Signal: projected − budget, "+$X" orange or "−$X" green. N/A on days 1 to 5, when the pace is too jumpy.</li>
-  <li>Bottom left, "November cash flow": last month's income − all its spending (Rent and Travel too), the same as the Sheet's Cash flow "Saved". Signal: that as a % of income, green (orange if negative). N/A if that month has no income.</li>
+  <li>Travel is a one-line fact under the cards (not drawn above), for example "Travel 2027 · $900 of $10,000", on months other than the current one: there the "Travel left" box takes its place. It's hidden in years with no travel budget. There are no Rent or Income lines: "At a glance" replaced them.</li>
+  <li>"At a glance" (current month only; hidden on other months), under the cards: the label (14 pt, secondary color, like "Spent" / "Coming up"), then 4 boxes in a 2 × 2 grid, 12 pt apart, on the cards' left and right edges. Each box is 66 pt tall, 16 pt corners, no border, filled <code>--glance-bg</code> (#F2F2F7 light, #2C2C2E dark), the text 14 pt from the top and bottom (the label's letters, the number's baseline) and 14.5 pt from the sides, like the cards (14 pt inside their 0.5 pt border), so it lines up with Food / Needs / Wants: a 13 pt label (<code>--glance-label</code>: #6E6E73 light, #AEAEB2 dark), then the number (20 pt, weight 500, whole dollars, main text color) with an optional signal on the right (16 pt, weight 500) on the same baseline. "N/A" shows in #8E8E93 with no signal. Green = good, orange = watch out, red (<code>--red</code>) = over budget: <code>--signal-green</code> and <code>--signal-orange</code>, the bar colours in light mode (#639922, #BA7517) and brighter in dark mode (#97C459, #D4954A), where the bar colours look dim as small text.</li>
+  <li>Top left, "November spending" (last month's name): everything spent last month in Food, Needs and Wants (the headline's basis, so no Rent or Travel). Signal: spending − that month's budget, "+$60" orange if over, "−$130" green if under. N/A if that month has no expenses in Food, Needs or Wants.</li>
+  <li>Top right, "Projected spending": this month's Food, Needs and Wants at the current pace, the same way as the income list's "On track for" but without Rent and Travel: bills charged (tagged Recurring) + bills to come + everyday spending ÷ days passed (counting today) × days in the month. Signal: projected − budget, "+$X" orange or "−$X" green. N/A on days 1 to 5, when the pace is too jumpy.</li>
+  <li>Bottom left, "November cash flow": last month's income − all its spending (Rent and Travel too), the same as the Sheet's Cash flow "Saved". Signal: that as a % of income, green (orange if negative). N/A if that month has no income. Tapping it opens the income list (it's the only way in from the Dashboard), on the current month: swipe right for last month. Pressed, it turns a shade darker (<code>--glance-press</code>: #E5E5EA light, #3A3A3C dark).</li>
   <li>Bottom right, "Travel left · 2027": this year's travel budget − travel spent this year. If this year has no travel budget, next year's (so in December 2026 it shows 2027). Signal: the % of the budget left, green, orange under 20% left, red when over budget. N/A if there's no budget. On the current month it replaces the Travel line.</li>
   <li>The Dashboard fits on the screen without scrolling, with the version line still showing at the bottom.</li>
   <li>At the very bottom (not drawn above): the app's version, like "v14", centered in small faint text (12 pt, secondary color at 50% opacity), so it's easy to tell which version the phone is running.</li>
@@ -596,8 +602,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 <h3>Income list (not drawn: laid out like screen 3)</h3>
 <ul>
-  <li>Opened by tapping the Income line on the Dashboard. The same header as the other pages (house icon, ‹ month ›, +); the arrows and sideways swipes change the month, and the edge swipe or the house icon goes back to the Dashboard.</li>
-  <li>The summary is screen 3's without the ring (income has no budget): "Income" (34 pt), the month's total (26 pt), and under it the Income line's percentage: "On track for 9%" for the current month, "Saved $900 · 28%" for other months (nothing under the total in a month with no income).</li>
+  <li>Opened by tapping the "cash flow" box in "At a glance" on the Dashboard, on the current month. The same header as the other pages (house icon, ‹ month ›, +); the arrows and sideways swipes change the month, and the edge swipe or the house icon goes back to the Dashboard.</li>
+  <li>The summary is screen 3's without the ring (income has no budget): "Income" (34 pt), the month's total (26 pt), and under it a whole percentage (negative ones with a minus sign, "−15%"; nothing under the total in a month with no income):</li>
+  <li>Past and future months: "Saved $900 · 28%", worked out the same way as the Cash flow section on the Sheet's Dashboard tab: (income − all spending) ÷ income, where all spending is every expense dated in the month, in every category (Rent and Travel too; upcoming bills don't count).</li>
+  <li>The current month (by the phone's date): "On track for 9%", a projection of how the month will end, so it won't match the Sheet's Cash flow. Projected spending = bills charged (this month's expenses tagged Recurring, as they are) + bills to come (recurring bills still due this month that the 5am job hasn't added, the same as the Recurring tab's Next date in this month) + Travel (this month's Travel expenses, as they are) + everyday spending (every other expense this month, including ones still on the phone) ÷ days passed (counting today) × days in the month. Only everyday spending is stretched. N = (income − projected spending) ÷ income, rounded to a whole number.</li>
   <li>"Received": the month's income, newest first, as Expense list rows: the description (or the source if there's none) and under it "Dec 15 · Paycheck" (just "Dec 15" when the source is already the name), the amount on the right. "Nothing yet" when empty. Income still on the phone shows too.</li>
   <li>"Total income" is pinned at the bottom, like "Total spent".</li>
   <li>Tapping a row opens it on Edit income (below); pressing it shades the row lightly.</li>
