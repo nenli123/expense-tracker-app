@@ -239,7 +239,16 @@ function drawPage() {
   if (page.name === 'category') renderCategoryPage(page.group, data, changesOnPhone(data));
   else if (page.name === 'list' && page.income) renderIncomeList(data, changesOnPhone(data));
   else if (page.name === 'list') renderExpenseList(page.category, data, changesOnPhone(data));
-  else renderDashboard(data, changesOnPhone(data));
+  else renderDashboard(data, changesOnPhone(data), nextYearOnPhone());
+}
+
+// A month of next year that's on the phone (normally next month, in
+// December), with its phone changes, as { data, pending }; or null. The
+// Dashboard's "Travel left" box uses it when this year has no travel budget.
+function nextYearOnPhone() {
+  const nextYear = String(Number(shownMonth.slice(0, 4)) + 1);
+  const month = Object.keys(monthCache).sort().find(function (m) { return m.slice(0, 4) === nextYear; });
+  return month ? { data: monthCache[month], pending: changesOnPhone(monthCache[month]) } : null;
 }
 
 /**
@@ -271,6 +280,8 @@ async function loadMonth(month) {
       setStatus('');
       drawPage();
       loadNeighbours(month);
+    } else if (page.name === 'dashboard' && month === shiftMonth(shownMonth, 1)) {
+      drawPage(); // in December, next month has next year's travel budget ("At a glance")
     }
   } catch (err) {
     if (loadNumbers[month] !== myNumber) return;

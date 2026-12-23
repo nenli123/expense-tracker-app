@@ -36,6 +36,10 @@
   --undo-bg:#3A3A3C;       /* Undo bar: dark grey in both modes, white text */
   --undo-green:#97C459;    /* "Undo" on the dark grey bar */
   --income:#3B6D11;        /* the amount on Log income */
+  --glance-bg:#F2F2F7;     /* "At a glance" boxes */
+  --glance-label:#6E6E73;  /* their small label */
+  --signal-green:#639922;  /* their green and orange signals: the bar colours in light mode, */
+  --signal-orange:#BA7517; /* brighter in dark mode so the small text isn't dim */
   --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 /* ===== Colors, dark mode (follows the phone's setting) ===== */
@@ -45,7 +49,7 @@
     --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
     --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
     --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-    --undo-bg:#2C2C2E; --income:#97C459;
+    --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A;
   }
 }
 /* Same dark colors, used by the preview buttons at the top of this file */
@@ -54,7 +58,7 @@
   --line:rgba(255,255,255,.10); --line-strong:rgba(255,255,255,.20);
   --fill:#2C2C2E; --seg-on:#48484A; --knob:#FFFFFF;
   --sel-bg:#22350F; --sel-text:#C0DD97; --sel-line:#639922;
-  --undo-bg:#2C2C2E; --income:#97C459;
+  --undo-bg:#2C2C2E; --income:#97C459; --glance-bg:#2C2C2E; --glance-label:#AEAEB2; --signal-green:#97C459; --signal-orange:#D4954A;
 }
 
 *{box-sizing:border-box}
@@ -211,6 +215,33 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .switch{width:44px;height:26px;border-radius:13px;background:var(--line-strong);position:relative;display:inline-block}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--knob)}
 .save{height:54px;border-radius:14px;background:var(--green);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:500;color:#fff;width:100%}
+/* "At a glance" (Dashboard, current month only): a label like "Spent" /
+   "Coming up", then 4 boxes in a 2 x 2 grid, 12 pt apart, on the cards' left
+   and right edges. Each box: 66 pt tall, 16 pt corners, no border, a grey
+   fill, 14 pt padding; a 13 pt label, then the number (20 pt, 500, whole
+   dollars) and an optional signal on the right (16 pt, 500) on the same
+   baseline. Green = good, orange = watch out, red = over budget (Travel). */
+.glance-label{font-size:14px;color:var(--text-2);margin:16px 0 8px}
+.glance{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* Inside a box: the label at the top, the number row at the bottom, all at
+   line-height 1 so no hidden line spacing. Even at line-height 1 the font
+   keeps a little space inside its line, so the padding makes up for it:
+   - The label's letters start 14 pt below the top edge: the font keeps
+     about 1.8 pt above its capitals, so the top padding is 12 pt.
+   - The number's baseline is 14 pt above the bottom edge: the font keeps
+     about 3 pt under its baseline, so the bottom padding is 11 pt.
+   That leaves a clear gap of about 12 pt between the label and the number. */
+.glance-box{height:66px;border-radius:16px;background:var(--glance-bg);padding:12px 14px 11px;display:flex;flex-direction:column;justify-content:space-between}
+/* (The 2 pt padding and -2 pt margin keep the "g" and "p" of a label from
+   being clipped by overflow:hidden, without moving anything.) */
+.glance-name{font-size:13px;line-height:1;padding-bottom:2px;margin-bottom:-2px;color:var(--glance-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glance-row{display:flex;justify-content:space-between;align-items:baseline}
+.glance-value{font-size:20px;font-weight:500;line-height:1}
+.glance-value.na{color:#8E8E93}  /* "N/A": no signal */
+.glance-signal{font-size:16px;font-weight:500;line-height:1;margin-left:8px;white-space:nowrap}
+.glance-signal.good{color:var(--signal-green)}
+.glance-signal.warn{color:var(--signal-orange)}
+.glance-signal.bad{color:var(--red)}
 /* =================== END OF APP STYLES =================== */
 
 /* ----- Design rules section (not part of the app) ----- */
@@ -292,6 +323,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     </div>
 
     <div class="fact"><span>Rent</span><span>$1,800 · autopaid Dec 1</span></div>
+
+    <!-- At a glance: current month only. Shows both cases: over (orange) and under (green). -->
+    <div class="glance-label">At a glance</div>
+    <div class="glance">
+      <div class="glance-box"><div class="glance-name">November spending</div><div class="glance-row"><span class="glance-value">$2,060</span><span class="glance-signal warn">+$60</span></div></div>
+      <div class="glance-box"><div class="glance-name">Projected spending</div><div class="glance-row"><span class="glance-value">$1,870</span><span class="glance-signal good">−$130</span></div></div>
+      <div class="glance-box"><div class="glance-name">November cash flow</div><div class="glance-row"><span class="glance-value">$640</span><span class="glance-signal good">14%</span></div></div>
+      <div class="glance-box"><div class="glance-name">Travel left · 2027</div><div class="glance-row"><span class="glance-value">$9,800</span><span class="glance-signal good">70%</span></div></div>
+    </div>
   </div>
   <div class="homebar"></div>
 </div>
@@ -522,10 +562,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <li>Each card: the group name on the left and "$420 / $600" on the right, both 17 pt weight 500 (what's used, spent + upcoming, in the main text color; " / $600" in <code>--text-soft</code> with the slash raised 1.5 pt, like the headline); then the bar; then "$180 remaining" (14 pt, secondary color).</li>
   <li>One card per group: Food, Needs, Wants. Tapping Food or Wants opens its Category page. Needs has only one category, so tapping it opens its Expense list directly.</li>
   <li>Rent is a one-line fact under the cards, with no bar: amount and "autopaid" date.</li>
-  <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget.</li>
+  <li>Travel is a one-line fact under Rent (not drawn above), for example "Travel 2027 · $900 of $10,000". It's hidden in years with no travel budget, and on the current month, where the "Travel left" box takes its place.</li>
   <li>Income is a one-line fact under Travel (not drawn above), like the others: "Income" on the left, the month's income and a whole percentage on the right. Tapping it (it shades lightly when pressed) opens that month's income list (below). The line is hidden in months with no income. Negative percentages show with a minus sign ("−15%").</li>
   <li>Past and future months: "$3,200 · saved 22%", worked out the same way as the Cash flow section on the Sheet's Dashboard tab: (income − all spending) ÷ income, where all spending is every expense dated in the month, in every category (Rent and Travel too; upcoming bills don't count).</li>
   <li>The current month (by the phone's date): "$5,000 · on track for 9%", a projection of how the month will end, so it won't match the Sheet's Cash flow. Projected spending = bills charged (this month's expenses tagged Recurring, as they are) + bills to come (recurring bills still due this month that the 5am job hasn't added, the same as the Recurring tab's Next date in this month) + Travel (this month's Travel expenses, as they are) + everyday spending (every other expense this month, including ones still on the phone) ÷ days passed (counting today) × days in the month. Only everyday spending is stretched. N = (income − projected spending) ÷ income, rounded to a whole number.</li>
+  <li>"At a glance" (current month only; hidden on other months), under the cards and one-line facts: the label (14 pt, secondary color, like "Spent" / "Coming up"), then 4 boxes in a 2 × 2 grid, 12 pt apart, on the cards' left and right edges. Each box is 66 pt tall, 16 pt corners, no border, filled <code>--glance-bg</code> (#F2F2F7 light, #2C2C2E dark), 14 pt padding: a 13 pt label (<code>--glance-label</code>: #6E6E73 light, #AEAEB2 dark), then the number (20 pt, weight 500, whole dollars, main text color) with an optional signal on the right (16 pt, weight 500) on the same baseline. "N/A" shows in #8E8E93 with no signal. Green = good, orange = watch out, red (<code>--red</code>) = over budget: <code>--signal-green</code> and <code>--signal-orange</code>, the bar colours in light mode (#639922, #BA7517) and brighter in dark mode (#97C459, #D4954A), where the bar colours look dim as small text.</li>
+  <li>Top left, "November spending" (last month's name): everything spent last month in Food, Needs and Wants (the headline's basis, so no Rent or Travel). Signal: spending − that month's budget, "+$60" orange if over, "−$130" green if under. N/A if that month has no expenses.</li>
+  <li>Top right, "Projected spending": this month's Food, Needs and Wants at the current pace, the same way as the Income line's "on track for" but without Rent and Travel: bills charged (tagged Recurring) + bills to come + everyday spending ÷ days passed (counting today) × days in the month. Signal: projected − budget, "+$X" orange or "−$X" green. N/A on days 1 to 5, when the pace is too jumpy.</li>
+  <li>Bottom left, "November cash flow": last month's income − all its spending (Rent and Travel too), the same as the Sheet's Cash flow "Saved". Signal: that as a % of income, green (orange if negative). N/A if that month has no income.</li>
+  <li>Bottom right, "Travel left · 2027": this year's travel budget − travel spent this year. If this year has no travel budget, next year's (so in December 2026 it shows 2027). Signal: the % of the budget left, green, orange under 20% left, red when over budget. N/A if there's no budget. On the current month it replaces the Travel line.</li>
+  <li>The Dashboard fits on the screen without scrolling, with the version line still showing at the bottom.</li>
   <li>At the very bottom (not drawn above): the app's version, like "v14", centered in small faint text (12 pt, secondary color at 50% opacity), so it's easy to tell which version the phone is running.</li>
 </ul>
 

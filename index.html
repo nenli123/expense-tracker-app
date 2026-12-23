@@ -21,11 +21,11 @@
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1A1A1A" media="(prefers-color-scheme: dark)">
 
-  <!-- ?v=41 is the version. Bump it on every link (here and at the bottom)
+  <!-- ?v=43 is the version. Bump it on every link (here and at the bottom)
        whenever style.css or a .js file changes, so the iPhone loads the new
        file instead of an old copy it saved. update.js also reads the number
        on style.css to notice a new version on GitHub and reload. -->
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
   <!-- Icons (Tabler-style line icons), drawn once here and reused with <use>. -->
@@ -75,6 +75,8 @@
           <section id="dash-summary" class="summary full"></section>
           <div id="dash-cards"></div>
           <div id="dash-facts"></div>
+          <!-- "At a glance": 4 small boxes, only on the current month. -->
+          <section id="dash-glance"></section>
           <p class="message page-status" role="status"></p>
         </div>
         <!-- The version running on this phone, like "v14" (update.js fills it
@@ -246,14 +248,14 @@
     <button type="button" id="undo-button">Undo</button>
   </div>
 
-  <script src="config.js?v=41"></script>
-  <script src="api.js?v=41"></script>
-  <script src="common.js?v=41"></script>
-  <script src="outbox.js?v=41"></script>
-  <script src="log.js?v=41"></script>
-  <script src="dashboard.js?v=41"></script>
-  <script src="category.js?v=41"></script>
-  <script src="app.js?v=41"></script>
-  <script src="update.js?v=41"></script>
+  <script src="config.js?v=43"></script>
+  <script src="api.js?v=43"></script>
+  <script src="common.js?v=43"></script>
+  <script src="outbox.js?v=43"></script>
+  <script src="log.js?v=43"></script>
+  <script src="dashboard.js?v=43"></script>
+  <script src="category.js?v=43"></script>
+  <script src="app.js?v=43"></script>
+  <script src="update.js?v=43"></script>
 </body>
 </html>
